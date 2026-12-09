@@ -22,6 +22,7 @@ backlog_issue_cloner
 backlog_change_log
 backlog_report
 excel_to_backlog
+backlog_kit
 file_sync_checker
 docmold
 tool_launcher
