@@ -19,11 +19,6 @@
 
 | ツール | zip |
 |---|---|
-| backlog_issue_sheet | `backlog_issue_sheet/backlog_issue_sheet-offline.zip` |
-| backlog_issue_cloner | `backlog_issue_cloner/backlog_issue_cloner-offline.zip` |
-| backlog_change_log | `backlog_change_log/backlog_change_log-offline.zip` |
-| backlog_report | `backlog_report/backlog_report-offline.zip` |
-| excel_to_backlog | `excel_to_backlog/excel_to_backlog-offline.zip` |
 | backlog_kit | `backlog_kit/backlog_kit-offline.zip` |
 | docmold | `docmold/docmold-offline.zip` |
 | tool_launcher | `tool_launcher/tool_launcher-offline.zip` |
@@ -117,7 +112,7 @@ C:\tools\
 
 ```bash
 python3 collect.py                    # tools.txt のすべて
-python3 collect.py backlog_issue_sheet  # 名前を付けたものだけ
+python3 collect.py backlog_kit          # 名前を付けたものだけ
 python3 collect.py --check            # 集めずに、このリポジトリ全体の検査だけ
 ```
 

@@ -17,11 +17,6 @@
 ROOT=\\fileserver\share\git
 # ZIPDIR=D:\持ち込み
 
-backlog_issue_sheet
-backlog_issue_cloner
-backlog_change_log
-backlog_report
-excel_to_backlog
 backlog_kit
 file_sync_checker
 docmold

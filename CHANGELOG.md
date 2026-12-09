@@ -16,6 +16,11 @@
 - `update_all.bat`: ツールを clone したフォルダの隣に置き、各ツールの `update.bat` を順にまとめて動かす。
   失敗したツールは、確かめてから `undo_changes.bat` で変更を退避して元に戻し、もう一度更新する
 
+### 削除
+
+- 配るツールから backlog_issue_sheet・backlog_issue_cloner・backlog_change_log・backlog_report・excel_to_backlog を外し、
+  その zip を消した。5 つは backlog_kit にまとまった
+
 ## [0.2.0] - 2026-10-10
 
 ### 追加
