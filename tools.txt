@@ -8,3 +8,4 @@ docmold
 tool_launcher
 path_lister
 webcollector
+workbench

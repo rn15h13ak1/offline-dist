@@ -25,8 +25,13 @@
 | file_sync_checker | `file_sync_checker/file_sync_checker-offline.zip` |
 | path_lister | `path_lister/path_lister-offline.zip` |
 | webcollector | `webcollector/webcollector-offline.zip` |
+| workbench | `workbench/workbench-offline.zip` |
 
 一覧の元は [`tools.txt`](tools.txt) です。
+
+workbench（作業台）は、ほかのツールをブラウザから起動する画面です。Python の標準ライブラリだけで動き、持ち込む先で入れるライブラリはありません。
+ほかのツールと同じ手順で取り込み、ほかのツールを clone したのと同じフォルダに `workbench` の名前で clone して使います。
+隣に並んだツールのフォルダ（`../<ツール名>`）を指します。使い方は zip の中の `workbench/README.md` にあります。
 
 ---
 
