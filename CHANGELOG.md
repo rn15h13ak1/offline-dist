@@ -7,6 +7,9 @@
 
 ### 追加
 
+- `common/`: どのツールの zip にも入れる共通のファイル（`update.bat`・`undo_changes.bat`・`undo_changes.py`・
+  `offline_import.bat`）。`collect.py` が集めるときに `<ツール名>/` の下へ足し、直下の `import.bat` を置き換えて、
+  `SOURCE.txt` の `content=` を計算し直す。ツールの中に同じ名前で違う中身のファイルがあれば止める
 - 配るツールに docmold・tool_launcher を足した
 - 配るツールに path_lister を足した
 - 配るツールに backlog_kit を足した

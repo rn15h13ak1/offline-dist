@@ -38,7 +38,7 @@ for rel in sorted(files):
 digest = h.hexdigest()[:7]
 entries = {"import.bat": b"@echo off\r\n",
            "SOURCE.txt": ("tool=%s\r\ncontent=%s\r\nkeep=\r\n" % (name, digest)).encode(),
-           "COMMIT_MSG.txt": ("import %s\n" % digest).encode()}
+           "COMMIT_MSG.txt": ("import %s\n\nOffline-Import: %s\n" % (digest, digest)).encode()}
 for rel in files:
     entries[name + "/" + rel] = files[rel]
 os.makedirs(sys.argv[1], exist_ok=True)
@@ -49,6 +49,13 @@ with zipfile.ZipFile(os.path.join(sys.argv[1], name + "-offline.zip"), "w") as z
 
 EMAIL = "someone@example.test"
 FAKE_HOME = "/home/someone-test"  # check-privacy:ignore 架空のホーム
+# 配布用のリポジトリの common/ に置く、偽の共通のファイル
+COMMON = {
+    "update.bat": b"@echo off\r\nrem update\r\n",
+    "undo_changes.bat": b"@echo off\r\nrem undo\r\n",
+    "undo_changes.py": b"print('undo')\n",
+    "offline_import.bat": b"@echo off\r\nrem common import\r\n",
+}
 WORDS = ["someone@example.test", "someone-test", FAKE_HOME] + list(collect.FORBIDDEN)
 
 
@@ -91,7 +98,10 @@ class Base(unittest.TestCase):
         self.dist = os.path.join(self.tmp, "dist")
         os.makedirs(self.dist)
         git(self.dist, "init", "-q")
-        git(self.dist, "commit", "-q", "--allow-empty", "-m", "init")
+        for name, data in COMMON.items():
+            write(os.path.join(self.dist, collect.COMMON_DIR, name), data)
+        git(self.dist, "add", "-A")
+        git(self.dist, "commit", "-q", "-m", "init")
         self.src = self.make_tool("fake")
 
     def make_tool(self, name):
@@ -115,8 +125,15 @@ class Base(unittest.TestCase):
         if push:
             git(self.src, "push", "-q")
 
-    def collect(self, name="fake"):
-        return collect.collect_one(name, repo=self.dist, home=self.home, words=WORDS)
+    def collect(self, name="fake", notes=None):
+        return collect.collect_one(name, repo=self.dist, home=self.home, words=WORDS, notes=notes)
+
+    def entries(self, name="fake"):
+        return collect.read_entries(read(self.zip_path(name)))
+
+    def change_common(self, name, data):
+        write(os.path.join(self.dist, collect.COMMON_DIR, name), data)
+        git(self.dist, "commit", "-q", "-am", "common")
 
     def commits(self):
         return int(git(self.dist, "rev-list", "--count", "HEAD").strip())
@@ -174,6 +191,140 @@ class CollectTest(Base):
         self.collect()
         self.assertEqual(git(self.src, "rev-parse", "HEAD"), head)
         self.assertEqual(git(self.src, "status", "--porcelain", "--ignored"), "")
+
+
+class CommonTest(Base):
+    """共通のファイルを足すこと"""
+
+    def exported(self):
+        """ツールの書き出しの道具が書いたままの zip の中身"""
+        with tempfile.TemporaryDirectory() as tmp:
+            return collect.read_entries(collect.export(self.src, "fake", tmp))
+
+    def test_adds_common_files(self):
+        self.assertEqual(self.collect(), "更新")
+        entries = self.entries()
+        for name in collect.COMMON_IN_TOOL:
+            self.assertEqual(entries["fake/" + name], COMMON[name])
+        self.assertEqual(entries["import.bat"], COMMON["offline_import.bat"])
+        self.assertIn("fake/README.md", entries)
+
+    def test_content_is_recomputed(self):
+        self.collect()
+        entries = self.entries()
+        old = collect.source_field(self.exported(), "content")
+        new = collect.source_field(entries, "content")
+        self.assertNotEqual(new, old)
+        self.assertEqual(entries["SOURCE.txt"], "tool=fake\r\ncontent={}\r\nkeep=\r\n".format(new).encode())
+        self.assertEqual(entries["COMMIT_MSG.txt"].decode(), "import {0}\n\nOffline-Import: {0}\n".format(new))
+        self.assertIn("配る zip を中身 {} にする".format(new), git(self.dist, "log", "-1", "--format=%s"))
+
+    def test_changing_one_common_file_changes_content(self):
+        self.collect()
+        before = collect.source_field(self.entries(), "content")
+        for name in collect.COMMON_IN_TOOL:
+            with self.subTest(name=name):
+                self.change_common(name, COMMON[name] + b"rem changed\r\n")
+                self.assertEqual(self.collect(), "更新")
+                now = collect.source_field(self.entries(), "content")
+                self.assertNotEqual(now, before)
+                before = now
+
+    def test_changing_import_bat_keeps_content(self):
+        # 直下の import.bat は clone に入らないので、content は変えない（取り込み済みの判断を変えない）
+        self.collect()
+        before = collect.source_field(self.entries(), "content")
+        self.change_common("offline_import.bat", b"@echo off\r\nrem new import\r\n")
+        self.assertEqual(self.collect(), "更新")
+        entries = self.entries()
+        self.assertEqual(entries["import.bat"], b"@echo off\r\nrem new import\r\n")
+        self.assertEqual(collect.source_field(entries, "content"), before)
+
+    def test_tool_import_bat_is_replaced_with_note(self):
+        notes = []
+        self.collect(notes=notes)
+        self.assertEqual(len(notes), 1)
+        self.assertIn("import.bat", notes[0])
+        # 同じなら注意は出さない
+        self.commit_and_push("scripts/export_offline.py", FAKE_EXPORT.replace(
+            'b"@echo off\\r\\n"', repr(COMMON["offline_import.bat"])))
+        notes = []
+        self.collect(notes=notes)
+        self.assertEqual(notes, [])
+
+    def test_same_copy_in_tool_is_accepted(self):
+        # 移る途中: ツールに共通のファイルと同じ写しがあれば止めない。中身はツールのもののまま
+        self.commit_and_push("content/update.bat", COMMON["update.bat"])
+        self.assertEqual(self.collect(), "更新")
+        entries = self.entries()
+        self.assertEqual(entries["fake/update.bat"], COMMON["update.bat"])
+        self.assertEqual(entries["fake/undo_changes.py"], COMMON["undo_changes.py"])
+        # すべて同じ写しなら、何も足さないので content は書き出したときのまま
+        self.commit_and_push("content/undo_changes.bat", COMMON["undo_changes.bat"])
+        self.commit_and_push("content/undo_changes.py", COMMON["undo_changes.py"])
+        self.collect()
+        self.assertEqual(collect.source_field(self.entries(), "content"),
+                         collect.source_field(self.exported(), "content"))
+
+    def test_different_copy_in_tool_is_refused(self):
+        self.commit_and_push("content/undo_changes.py", b"print('old copy')\n")
+        e = self.assert_refused("違う写し")
+        self.assertEqual(e.lines, ["fake/undo_changes.py"])
+
+    def test_missing_common_file_is_refused(self):
+        os.remove(os.path.join(self.dist, collect.COMMON_DIR, "update.bat"))
+        with self.assertRaises(collect.CollectError) as cm:
+            self.collect()
+        self.assertIn("共通のファイルがありません", cm.exception.title)
+        self.assertFalse(os.path.exists(self.zip_path()))
+
+    def test_leak_in_common_file_is_refused(self):
+        self.change_common("undo_changes.py", "# {}\n".format(EMAIL).encode())
+        e = self.assert_refused("公開できない記述")
+        self.assertTrue(any(line.startswith("fake/undo_changes.py:1:") for line in e.lines), e.lines)
+        self.change_common("undo_changes.py", COMMON["undo_changes.py"])
+        self.change_common("offline_import.bat", "rem {}\r\n".format(FAKE_HOME).encode())
+        e = self.assert_refused("公開できない記述")
+        self.assertTrue(any(line.startswith("import.bat:1:") for line in e.lines), e.lines)
+
+    def test_zip_is_reproducible(self):
+        self.collect()
+        first = read(self.zip_path())
+        self.assertEqual(collect.zip_bytes(collect.read_entries(first)), first)
+
+
+class ThisRepoCommonTest(unittest.TestCase):
+    """このリポジトリの common/"""
+
+    def path(self, name):
+        return os.path.join(ROOT, collect.COMMON_DIR, name)
+
+    def test_all_files_exist(self):
+        self.assertEqual(sorted(collect.read_common(ROOT)),
+                         sorted(collect.COMMON_IN_TOOL + (collect.COMMON_IMPORT,)))
+
+    def test_bat_is_ascii_and_crlf(self):
+        for name in sorted(os.listdir(os.path.join(ROOT, collect.COMMON_DIR))):
+            if not name.endswith(".bat"):
+                continue
+            with self.subTest(name=name):
+                data = read(self.path(name))
+                data.decode("ascii")
+                self.assertTrue(data.endswith(b"\r\n"))
+                self.assertEqual(data.count(b"\n"), data.count(b"\r\n"))
+                self.assertEqual(data.count(b"\r"), data.count(b"\r\n"))
+
+    def test_py_is_utf8_and_lf(self):
+        data = read(self.path("undo_changes.py"))
+        data.decode("utf-8")
+        self.assertNotIn(b"\r", data)
+
+    def test_no_tool_names(self):
+        # どのツールにも当てはまる文言にしてあること
+        for name, _ in collect.read_tools(ROOT):
+            for f in sorted(collect.read_common(ROOT)):
+                with self.subTest(tool=name, file=f):
+                    self.assertNotIn(name.lower(), read(self.path(f)).decode("utf-8").lower())
 
 
 class SourceStateTest(Base):

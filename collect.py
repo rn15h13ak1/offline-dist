@@ -15,8 +15,10 @@
   1. 元のリポジトリが push 済みの main であることを確かめる（作業ツリーがきれい・main・origin/main と同じ）。
      集める場所がサブフォルダなら、それを含むリポジトリ全体を見る
   2. 集める場所の scripts/export_offline.py を、出力先を一時フォルダにして動かす
-  3. zip の中身を、展開した形で検査する（決まった語・git の user.email・$USER・$HOME）
-  4. 中身が今の zip と同じなら何もしない。違えば置き換えてコミットする
+  3. 共通のファイル（common/）を足す。<ツール名>/ の下に update.bat・undo_changes.bat・undo_changes.py、
+     直下の import.bat は common/offline_import.bat に置き換える。SOURCE.txt の content と COMMIT_MSG.txt を計算し直す
+  4. zip の中身を、展開した形で検査する（決まった語・git の user.email・$USER・$HOME）
+  5. 中身が今の zip と同じなら何もしない。違えば置き換えてコミットする
 最後に、このリポジトリ全体（zip は展開した中身）に同じ検査を掛ける。
 
 元のリポジトリには書かない。git は読むだけで、索引の更新も止める（GIT_OPTIONAL_LOCKS=0）。
@@ -24,6 +26,7 @@ origin/main は手元にある追跡ブランチを見る。fetch は元のリ�
 push はしない。検査が通ったのを見てから、人が行う。
 """
 
+import hashlib
 import io
 import os
 import re
@@ -36,6 +39,14 @@ REPO = os.path.dirname(os.path.abspath(__file__))
 TOOLS_LIST = "tools.txt"
 EXPORT_SCRIPT = os.path.join("scripts", "export_offline.py")
 TOP_FILES = ("import.bat", "SOURCE.txt", "COMMIT_MSG.txt")
+
+# 共通のファイルの置き場。<ツール名>/ の下に足すものと、zip の直下の import.bat の元
+COMMON_DIR = "common"
+COMMON_IN_TOOL = ("update.bat", "undo_changes.bat", "undo_changes.py")
+COMMON_IMPORT = "offline_import.bat"
+
+# 書き出した zip を作り直すときの、zip の中の時刻（ツールの書き出しの道具と同じ）
+ZIP_TIME = (1980, 1, 1, 0, 0, 0)
 
 # 作業環境を指す語。大小を問わない。
 # このファイルも検査に掛かるため、語そのものを書かずに分けて書く
@@ -168,7 +179,85 @@ def check_shape(entries, name):
         raise CollectError("zip の中に、決まった形の外のファイルがあります。", stray)
 
 
-# ---------------- 3. 漏れの検査 ----------------
+# ---------------- 3. 共通のファイル ----------------
+
+def read_common(repo=REPO):
+    """{common/ の中の名前: バイト列}"""
+    common = {}
+    for name in COMMON_IN_TOOL + (COMMON_IMPORT,):
+        path = os.path.join(repo, COMMON_DIR, name)
+        if not os.path.isfile(path):
+            raise CollectError("共通のファイルがありません: {}/{}".format(COMMON_DIR, name))
+        with open(path, "rb") as f:
+            common[name] = f.read()
+    return common
+
+
+def common_hash(content, added):
+    """書き出したときの content と、足したファイル（{zip の中の相対パス: バイト列}）から作る、新しい content"""
+    h = hashlib.sha256(b"offline-common\0" + content.encode("ascii"))
+    for rel in sorted(added):
+        name = rel.encode("utf-8")
+        h.update(len(name).to_bytes(8, "big") + name)
+        h.update(len(added[rel]).to_bytes(8, "big") + added[rel])
+    return h.hexdigest()[:7]
+
+
+def set_content(entries, old, new):
+    """SOURCE.txt の content と、COMMIT_MSG.txt の中身のハッシュ（Offline-Import: の行を含む）を new にする"""
+    lines = entries["SOURCE.txt"].split(b"\n")
+    key = b"content="
+    lines = [key + new.encode("ascii") + (b"\r" if l.endswith(b"\r") else b"") if l.startswith(key) else l
+             for l in lines]
+    message = entries["COMMIT_MSG.txt"].decode("utf-8")
+    if "Offline-Import: " + old not in message:
+        raise CollectError("COMMIT_MSG.txt に「Offline-Import: {}」の行がありません。".format(old))
+    entries["SOURCE.txt"] = b"\n".join(lines)
+    entries["COMMIT_MSG.txt"] = message.replace(old, new).encode("utf-8")
+
+
+def add_common(entries, name, common):
+    """
+    共通のファイルを足した entries と、注意の一覧を返す。
+    <ツール名>/ の下に同じ名前のファイルがあれば、中身が共通のファイルと同じなら、そのまま（足さない）。
+    違えば止める（ツールにまだ写しが残っている。移る途中の取り違えを防ぐ）。
+    直下の import.bat は、ツールのものと違っても置き換え、注意に挙げる
+    """
+    out = dict(entries)
+    notes, differ, added = [], [], {}
+    for f in COMMON_IN_TOOL:
+        rel = name + "/" + f
+        if rel not in entries:
+            added[rel] = out[rel] = common[f]
+        elif entries[rel] != common[f]:
+            differ.append(rel)
+    if differ:
+        raise CollectError("ツールの中に、共通のファイル（{0}/）と違う写しがあります。ツールのリポジトリから"
+                           "写しを消すか、{0}/ と同じ中身にしてください。".format(COMMON_DIR), differ)
+    if entries["import.bat"] != common[COMMON_IMPORT]:
+        notes.append("直下の import.bat を、ツールの書き出したものから {}/{} に置き換えました。".format(
+            COMMON_DIR, COMMON_IMPORT))
+    out["import.bat"] = common[COMMON_IMPORT]
+    if added:
+        old = source_field(entries, "content")
+        set_content(out, old, common_hash(old, added))
+    return out, notes
+
+
+def zip_bytes(entries):
+    """同じ entries なら同じバイト列。時刻・並び・作った OS・属性・圧縮の水準を、ツールの書き出しの道具とそろえる"""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for rel in sorted(entries):
+            info = zipfile.ZipInfo(rel, ZIP_TIME)
+            info.create_system = 0
+            info.external_attr = 0o644 << 16
+            info.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(info, entries[rel], compresslevel=9)
+    return buf.getvalue()
+
+
+# ---------------- 4. 漏れの検査 ----------------
 
 def leak_words(repo=REPO):
     """探す語（小文字）。決まった語と、実行した人の user.email・$USER・$HOME"""
@@ -237,7 +326,7 @@ def check_repo(repo=REPO, words=None):
     return hits
 
 
-# ---------------- 4. 置き換えてコミットする ----------------
+# ---------------- 5. 置き換えてコミットする ----------------
 
 def zip_rel(name):
     return name + "/" + name + "-offline.zip"
@@ -284,9 +373,10 @@ def replace_and_commit(repo, name, data, message):
 
 # ---------------- まとめ ----------------
 
-def collect_one(name, repo=REPO, home=None, words=None, where=None):
+def collect_one(name, repo=REPO, home=None, words=None, where=None, notes=None):
     """1 つのツールを集める。where は兄弟のフォルダから見た集める場所（省けばツール名）。
-    '更新' か '変わりなし' を返す。落ちれば CollectError"""
+    '更新' か '変わりなし' を返す。落ちれば CollectError。notes を渡せば、止めない注意を書き足す"""
+    common = read_common(repo)
     src = os.path.join(home or tools_home(), *(where or name).split("/"))
     head = check_source(src)
     with tempfile.TemporaryDirectory() as tmp:
@@ -297,6 +387,9 @@ def collect_one(name, repo=REPO, home=None, words=None, where=None):
         raise CollectError("書き出しの後で、元のリポジトリが変わりました。書き出しの道具を確かめてください。")
     entries = read_entries(data)
     check_shape(entries, name)
+    entries, added_notes = add_common(entries, name, common)
+    if notes is not None:
+        notes.extend(added_notes)
     words = leak_words(repo) if words is None else words
     hits = []
     for rel in sorted(entries):
@@ -305,7 +398,7 @@ def collect_one(name, repo=REPO, home=None, words=None, where=None):
         raise CollectError("zip の中に、公開できない記述があります。元のリポジトリを直してください。", hits)
     if current_entries(repo, name) == entries:
         return "変わりなし"
-    replace_and_commit(repo, name, data, commit_message(name, source_field(entries, "content"), head))
+    replace_and_commit(repo, name, zip_bytes(entries), commit_message(name, source_field(entries, "content"), head))
     return "更新"
 
 
@@ -336,8 +429,12 @@ def main(argv=None):
     failed = False
     for name in names:
         print(name)
+        notes = []
         try:
-            print("  " + collect_one(name, where=listed[name]))
+            status = collect_one(name, where=listed[name], notes=notes)
+            for note in notes:
+                print("  注意: " + note)
+            print("  " + status)
         except (CollectError, OSError) as e:
             failed = True
             print_error(e if isinstance(e, CollectError) else CollectError(str(e)))

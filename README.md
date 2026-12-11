@@ -140,9 +140,13 @@ other_tool    tool-suite/tools/other_tool   # 兄弟の tool-suite/ の中の to
 1. ツールのリポジトリが、push 済みの `main` であることを確かめる（作業ツリーがきれい・`main`・`origin/main` と同じ）。
    配る版を、ツールのリポジトリの履歴でたどれるようにするためです。集める場所がサブフォルダなら、それを含むリポジトリ全体を見ます
 2. 集める場所の `scripts/export_offline.py` で、一時フォルダへ zip を書き出す。ツールのリポジトリには書きません
-3. zip を展開した中身に、作業環境を指す決まった語・実行した人のメールアドレス（`git config user.email`）・
+3. このリポジトリの `common/` にある共通のファイルを足す。`<ツール名>/` の下に `update.bat`・`undo_changes.bat`・
+   `undo_changes.py` を入れ、直下の `import.bat` を `common/offline_import.bat` に置き換える。
+   `SOURCE.txt` の `content=` と `COMMIT_MSG.txt` の中身のハッシュは、書き出したときの値と足したファイルから計算し直します。
+   ツールの中に同じ名前のファイルがあれば、中身が `common/` と同じならそのまま使い、違えば止めます
+4. zip を展開した中身に、作業環境を指す決まった語・実行した人のメールアドレス（`git config user.email`）・
    ユーザー名・ホームのパスが無いことを確かめる。xlsx のように中が zip のファイルは、その中も見ます
-4. 中身が今の zip と同じなら何もしない。違えば置き換えて、`chore(<ツール名>): 配る zip を中身 <ハッシュ> にする` でコミットする。
+5. 中身が今の zip と同じなら何もしない。違えば置き換えて、`chore(<ツール名>): 配る zip を中身 <ハッシュ> にする` でコミットする。
    本文に、ツールのリポジトリの元のコミットを書きます
 
 最後に、このリポジトリ全体（置いた zip は展開した中身）にも同じ検査を掛けます。
@@ -165,6 +169,11 @@ offline-dist/
 ├── CHANGELOG.md            変更履歴
 ├── tools.txt               集めるツールの一覧
 ├── collect.py              zip を集める
+├── common/                 どのツールの zip にも入れる共通のファイル
+│   ├── update.bat          clone したフォルダを更新する（git pull --ff-only）
+│   ├── undo_changes.bat    手元の変更を退避して元に戻す（undo_changes.py を動かす）
+│   ├── undo_changes.py
+│   └── offline_import.bat  zip の直下の import.bat になる
 ├── import_all.bat          持ち込み先で、各ツールの import.bat をまとめて動かす
 ├── import_all.example.txt  import_all.bat の定義の見本
 ├── update_all.bat          clone したツールの update.bat をまとめて動かす
