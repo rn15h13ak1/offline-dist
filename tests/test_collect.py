@@ -240,17 +240,34 @@ class CommonTest(Base):
         self.assertEqual(entries["import.bat"], b"@echo off\r\nrem new import\r\n")
         self.assertEqual(collect.source_field(entries, "content"), before)
 
+    def export_import_bat(self, data):
+        """ツールの書き出しの道具が、直下に data の import.bat を書くようにする"""
+        self.commit_and_push("scripts/export_offline.py", FAKE_EXPORT.replace(
+            'b"@echo off\\r\\n"', repr(data)))
+
     def test_tool_import_bat_is_replaced_with_note(self):
+        # 目印の無い違う import.bat: 置き換えて、注意を出す
         notes = []
         self.collect(notes=notes)
         self.assertEqual(len(notes), 1)
         self.assertIn("import.bat", notes[0])
-        # 同じなら注意は出さない
-        self.commit_and_push("scripts/export_offline.py", FAKE_EXPORT.replace(
-            'b"@echo off\\r\\n"', repr(COMMON["offline_import.bat"])))
+        self.assertEqual(self.entries()["import.bat"], COMMON["offline_import.bat"])
+
+    def test_same_import_bat_makes_no_note(self):
+        self.export_import_bat(COMMON["offline_import.bat"])
         notes = []
         self.collect(notes=notes)
         self.assertEqual(notes, [])
+        self.assertEqual(self.entries()["import.bat"], COMMON["offline_import.bat"])
+
+    def test_placeholder_import_bat_is_replaced_without_note(self):
+        placeholder = (b"@echo off\r\necho This " + collect.PLACEHOLDER_IMPORT_MARK
+                       + b".\r\nexit /b 1\r\n")
+        self.export_import_bat(placeholder)
+        notes = []
+        self.collect(notes=notes)
+        self.assertEqual(notes, [])
+        self.assertEqual(self.entries()["import.bat"], COMMON["offline_import.bat"])
 
     def test_same_copy_in_tool_is_accepted(self):
         # 移る途中: ツールに共通のファイルと同じ写しがあれば止めない。中身はツールのもののまま

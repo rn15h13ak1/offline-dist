@@ -44,6 +44,8 @@ TOP_FILES = ("import.bat", "SOURCE.txt", "COMMIT_MSG.txt")
 COMMON_DIR = "common"
 COMMON_IN_TOOL = ("update.bat", "undo_changes.bat", "undo_changes.py")
 COMMON_IMPORT = "offline_import.bat"
+# ツールの書き出しの道具が直下に置く、仮の import.bat の目印の文。これを含めば、置き換えても注意を出さない
+PLACEHOLDER_IMPORT_MARK = b"import.bat is only a placeholder"
 
 # 書き出した zip を作り直すときの、zip の中の時刻（ツールの書き出しの道具と同じ）
 ZIP_TIME = (1980, 1, 1, 0, 0, 0)
@@ -221,7 +223,7 @@ def add_common(entries, name, common):
     共通のファイルを足した entries と、注意の一覧を返す。
     <ツール名>/ の下に同じ名前のファイルがあれば、中身が共通のファイルと同じなら、そのまま（足さない）。
     違えば止める（ツールにまだ写しが残っている。移る途中の取り違えを防ぐ）。
-    直下の import.bat は、ツールのものと違っても置き換え、注意に挙げる
+    直下の import.bat は、ツールのものと違っても置き換える。仮の import.bat（目印の文を含む）でなければ、注意に挙げる
     """
     out = dict(entries)
     notes, differ, added = [], [], {}
@@ -234,7 +236,8 @@ def add_common(entries, name, common):
     if differ:
         raise CollectError("ツールの中に、共通のファイル（{0}/）と違う写しがあります。ツールのリポジトリから"
                            "写しを消すか、{0}/ と同じ中身にしてください。".format(COMMON_DIR), differ)
-    if entries["import.bat"] != common[COMMON_IMPORT]:
+    tool_import = entries["import.bat"]
+    if tool_import != common[COMMON_IMPORT] and PLACEHOLDER_IMPORT_MARK not in tool_import:
         notes.append("直下の import.bat を、ツールの書き出したものから {}/{} に置き換えました。".format(
             COMMON_DIR, COMMON_IMPORT))
     out["import.bat"] = common[COMMON_IMPORT]

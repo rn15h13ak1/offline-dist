@@ -21,6 +21,11 @@
 - `update_all.bat`: ツールを clone したフォルダの隣に置き、各ツールの `update.bat` を順にまとめて動かす。
   失敗したツールは、確かめてから `undo_changes.bat` で変更を退避して元に戻し、もう一度更新する
 
+### 変更
+
+- `collect.py`: ツールの書き出した直下の `import.bat` が仮のもの（目印の文 `import.bat is only a placeholder` を含む）なら、
+  `common/offline_import.bat` に置き換えても注意を出さない。目印の無い違うものなら、今までどおり注意を出す
+
 ### 削除
 
 - 配るツールから backlog_issue_sheet・backlog_issue_cloner・backlog_change_log・backlog_report・excel_to_backlog を外し、
