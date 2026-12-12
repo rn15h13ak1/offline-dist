@@ -20,7 +20,6 @@ ROOT=\\fileserver\share\git
 backlog_kit
 file_sync_checker
 docmold
-tool_launcher
 path_lister
 webcollector
 workbench

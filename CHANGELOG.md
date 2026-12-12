@@ -30,6 +30,7 @@
 
 - 配るツールから backlog_issue_sheet・backlog_issue_cloner・backlog_change_log・backlog_report・excel_to_backlog を外し、
   その zip を消した。5 つは backlog_kit にまとまった
+- 配るツールから tool_launcher を外し、その zip を消した。引退したため（各ツールのメニューと workbench に置き換わった）
 
 ## [0.2.0] - 2026-10-10
 

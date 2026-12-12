@@ -5,7 +5,6 @@
 backlog_kit            backlog-tools
 file_sync_checker
 docmold
-tool_launcher
 path_lister
 webcollector
 workbench

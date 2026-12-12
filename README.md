@@ -21,7 +21,6 @@
 |---|---|
 | backlog_kit | `backlog_kit/backlog_kit-offline.zip` |
 | docmold | `docmold/docmold-offline.zip` |
-| tool_launcher | `tool_launcher/tool_launcher-offline.zip` |
 | file_sync_checker | `file_sync_checker/file_sync_checker-offline.zip` |
 | path_lister | `path_lister/path_lister-offline.zip` |
 | webcollector | `webcollector/webcollector-offline.zip` |
@@ -75,7 +74,7 @@ path_lister
 # このツールだけ別の置き場に取り込む
 docmold=\\other\share\git
 # 行頭に # を付けたツールは取り込まない
-# tool_launcher
+# webcollector
 ```
 
 - ツールは書いた順に取り込みます。zip が見つからないツールは飛ばすので、更新したツールの zip だけを持ち込めば足ります
