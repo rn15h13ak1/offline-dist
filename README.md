@@ -23,6 +23,7 @@
 | docmold | `docmold/docmold-offline.zip` |
 | file_sync_checker | `file_sync_checker/file_sync_checker-offline.zip` |
 | path_lister | `path_lister/path_lister-offline.zip` |
+| table_mapper | `table_mapper/table_mapper-offline.zip` |
 | webcollector | `webcollector/webcollector-offline.zip` |
 | workbench | `workbench/workbench-offline.zip` |
 
@@ -31,6 +32,10 @@
 workbench（作業台）は、ほかのツールをブラウザから起動する画面です。Python の標準ライブラリだけで動き、持ち込む先で入れるライブラリはありません。
 ほかのツールと同じ手順で取り込み、ほかのツールを clone したのと同じフォルダに `workbench` の名前で clone して使います。
 隣に並んだツールのフォルダ（`../<ツール名>`）を指します。使い方は zip の中の `workbench/README.md` にあります。
+
+table_mapper は、表の JSON の列を写像の定義に従って直すツールです。単独でも（`menu.bat`）、作業台の段からも使います。
+PyYAML・openpyxl を使います（Anaconda3 に入っています）。写像の定義（`maps/`）と対応表（`lookups/`）は持ち込む先で作り、
+zip には見本（`*.example.*`）だけが入ります。作業台から使うときは、作業台と同じフォルダに `table_mapper` の名前で clone します。
 
 ---
 

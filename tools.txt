@@ -8,3 +8,4 @@ docmold
 path_lister
 webcollector
 workbench
+table_mapper
