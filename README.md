@@ -21,6 +21,7 @@
 |---|---|
 | backlog_kit | `backlog_kit/backlog_kit-offline.zip` |
 | docmold | `docmold/docmold-offline.zip` |
+| file_ops | `file_ops/file_ops-offline.zip` |
 | file_sync_checker | `file_sync_checker/file_sync_checker-offline.zip` |
 | path_lister | `path_lister/path_lister-offline.zip` |
 | table_mapper | `table_mapper/table_mapper-offline.zip` |
@@ -36,6 +37,11 @@ workbench（作業台）は、ほかのツールをブラウザから起動す�
 table_mapper は、表の JSON の列を写像の定義に従って直すツールです。単独でも（`menu.bat`）、作業台の段からも使います。
 PyYAML・openpyxl を使います（Anaconda3 に入っています）。写像の定義（`maps/`）と対応表（`lookups/`）は持ち込む先で作り、
 zip には見本（`*.example.*`）だけが入ります。作業台から使うときは、作業台と同じフォルダに `table_mapper` の名前で clone します。
+
+file_ops は、ZIP の解凍・ファイルのコピー・エクスプローラーで開くを、決まった形の操作として動かすツールです。
+単独でも（`menu.bat`）、作業台のつなぎの段からも使います。Python の標準ライブラリだけで動きます。
+書いてよい根（`config.ini`）は持ち込む先で作り、zip には見本（`config.example.ini`）だけが入ります。
+作業台から使うときは、作業台と同じフォルダに `file_ops` の名前で clone します。
 
 ---
 

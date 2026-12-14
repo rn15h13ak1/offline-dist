@@ -9,3 +9,4 @@ path_lister
 webcollector
 workbench
 table_mapper
+file_ops
