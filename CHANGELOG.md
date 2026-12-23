@@ -17,8 +17,7 @@
 - 配るツールに workbench（作業台）を足した。ほかのツールと同じ置き場に取り込み、隣に並んだツールを指す
 - 配るツールに table_mapper を足した。表の JSON の列を写像の定義に従って直す。作業台の写像の段からも使う
 - 配るツールに file_ops を足した。ZIP の解凍・コピー・エクスプローラーで開くを持ち、作業台のつなぎの段からも使う
-- 配るツールに workflow-manager を足した。仕事をステップに並べ、ブラウザの画面から動かす。1 つだけで動き、
-  ほかのツールは一覧に残して並べて使える
+- 配るツールに workflow-manager を足した。仕事をステップに並べ、ブラウザの画面から動かす。1 つだけで動く
 - `import_all.bat`: 持ち込み先で、持ち込んだツールの `import.bat` を順にまとめて動かす。
   Git のリポジトリの置き場と取り込むツールは、持ち込み先で書き換える定義 `import_all.txt` に書く
   （初回に見本 `import_all.example.txt` から作る）。ツールごとに置き場を変えられ、zip が無いツールは飛ばす
@@ -35,6 +34,8 @@
 - 配るツールから backlog_issue_sheet・backlog_issue_cloner・backlog_change_log・backlog_report・excel_to_backlog を外し、
   その zip を消した。5 つは backlog_kit にまとまった
 - 配るツールから tool_launcher を外し、その zip を消した。引退したため（各ツールのメニューと workbench に置き換わった）
+- 配るツールから backlog_kit・file_ops・path_lister・table_mapper・workbench を外し、その zip を消した。
+  取り込み済みのリポジトリと clone は、そのまま使える
 
 ## [0.2.0] - 2026-10-10
 

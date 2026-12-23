@@ -19,30 +19,12 @@
 
 | ツール | zip |
 |---|---|
-| backlog_kit | `backlog_kit/backlog_kit-offline.zip` |
 | docmold | `docmold/docmold-offline.zip` |
-| file_ops | `file_ops/file_ops-offline.zip` |
 | file_sync_checker | `file_sync_checker/file_sync_checker-offline.zip` |
-| path_lister | `path_lister/path_lister-offline.zip` |
-| table_mapper | `table_mapper/table_mapper-offline.zip` |
 | webcollector | `webcollector/webcollector-offline.zip` |
-| workbench | `workbench/workbench-offline.zip` |
 | workflow-manager | `workflow-manager/workflow-manager-offline.zip` |
 
 一覧の元は [`tools.txt`](tools.txt) です。
-
-workbench（作業台）は、ほかのツールをブラウザから起動する画面です。Python の標準ライブラリだけで動き、持ち込む先で入れるライブラリはありません。
-ほかのツールと同じ手順で取り込み、ほかのツールを clone したのと同じフォルダに `workbench` の名前で clone して使います。
-隣に並んだツールのフォルダ（`../<ツール名>`）を指します。使い方は zip の中の `workbench/README.md` にあります。
-
-table_mapper は、表の JSON の列を写像の定義に従って直すツールです。単独でも（`menu.bat`）、作業台の段からも使います。
-PyYAML・openpyxl を使います（Anaconda3 に入っています）。写像の定義（`maps/`）と対応表（`lookups/`）は持ち込む先で作り、
-zip には見本（`*.example.*`）だけが入ります。作業台から使うときは、作業台と同じフォルダに `table_mapper` の名前で clone します。
-
-file_ops は、ZIP の解凍・ファイルのコピー・エクスプローラーで開くを、決まった形の操作として動かすツールです。
-単独でも（`menu.bat`）、作業台のつなぎの段からも使います。Python の標準ライブラリだけで動きます。
-書いてよい根（`config.ini`）は持ち込む先で作り、zip には見本（`config.example.ini`）だけが入ります。
-作業台から使うときは、作業台と同じフォルダに `file_ops` の名前で clone します。
 
 workflow-manager は、サイトから取る・Excel を読み書きする・Backlog に書き込む、といった仕事をステップに並べ、
 ブラウザの画面から動かすツールです。ほかのツールは要らず、1 つだけで動きます。
@@ -87,7 +69,7 @@ ROOT=\\fileserver\share\git
 # zip を置いたフォルダ。省けば import_all.bat と同じフォルダ
 ZIPDIR=D:\持ち込み
 # ROOT に取り込む
-path_lister
+file_sync_checker
 # このツールだけ別の置き場に取り込む
 docmold=\\other\share\git
 # 行頭に # を付けたツールは取り込まない
@@ -114,8 +96,8 @@ docmold=\\other\share\git
 ```
 C:\tools\
 ├── update_all.bat
-├── docmold\        git clone したもの
-└── path_lister\    git clone したもの
+├── docmold\              git clone したもの
+└── file_sync_checker\    git clone したもの
 ```
 
 - 隣のフォルダのうち、`.git`・`update.bat`・`undo_changes.bat` があるものを、名前の順に更新します
@@ -123,7 +105,7 @@ C:\tools\
   （変えたファイルを、そのツールのフォルダの `backup\<日時>\` に退避してから元に戻す）、もう一度 `update.bat` を動かします。
   Git が扱わないファイル（設定・`.venv\` など）には触れません
 - 最後に、更新できたもの・失敗したものを並べます
-- 引数にツールの名前を書くと、そのツールだけを更新します（例 `update_all.bat docmold path_lister`）
+- 引数にツールの名前を書くと、そのツールだけを更新します（例 `update_all.bat docmold file_sync_checker`）
 - 名前に空白を含むフォルダは飛ばします
 
 ---
@@ -134,7 +116,7 @@ C:\tools\
 
 ```bash
 python3 collect.py                    # tools.txt のすべて
-python3 collect.py backlog_kit          # 名前を付けたものだけ
+python3 collect.py docmold            # 名前を付けたものだけ
 python3 collect.py --check            # 集めずに、このリポジトリ全体の検査だけ
 ```
 

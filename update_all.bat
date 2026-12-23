@@ -5,7 +5,7 @@ rem  the tools were cloned side by side, and double-click it:
 rem
 rem    C:\tools\update_all.bat
 rem    C:\tools\docmold\         (git clone)
-rem    C:\tools\path_lister\     (git clone)
+rem    C:\tools\file_sync_checker\     (git clone)
 rem
 rem  Runs update.bat of each folder next to it that has .git,
 rem  update.bat and undo_changes.bat. When some of them fail,
@@ -14,7 +14,7 @@ rem  (it copies the changed files to backup\<date-time>\ in that
 rem  folder first, then undoes them), and runs update.bat again.
 rem
 rem  With tool names as arguments, only those are updated:
-rem    update_all.bat docmold path_lister
+rem    update_all.bat docmold file_sync_checker
 rem
 rem  Messages here are ASCII on purpose: this file must stay
 rem  readable in any console code page.

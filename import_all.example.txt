@@ -17,12 +17,7 @@
 ROOT=\\fileserver\share\git
 # ZIPDIR=D:\持ち込み
 
-backlog_kit
 file_sync_checker
 docmold
-path_lister
 webcollector
-workbench
-table_mapper
-file_ops
 workflow-manager
