@@ -3,6 +3,8 @@
 # import_all.bat を初めて動かすと、このファイルを写して import_all.txt を作ります。
 # 書き換えるのは import_all.txt の方です（新しい見本を持ち込んでも、書き換えた定義は残ります）。
 #
+# restore_version.bat（前の版に戻す）も、import_all.txt から Git のリポジトリの置き場を読みます。
+#
 # 行頭が # の行は読みません。= の前後の空白は無視します。
 #
 # ROOT=<フォルダ>    Git のリポジトリの置き場。各ツールの import.bat に渡します

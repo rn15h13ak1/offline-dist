@@ -23,9 +23,18 @@
   （初回に見本 `import_all.example.txt` から作る）。ツールごとに置き場を変えられ、zip が無いツールは飛ばす
 - `update_all.bat`: ツールを clone したフォルダの隣に置き、各ツールの `update.bat` を順にまとめて動かす。
   失敗したツールは、確かめてから `undo_changes.bat` で変更を退避して元に戻し、もう一度更新する
+- 取り込んだ版の番号の記録。`collect.py` がツールの `__version__` を読んで `SOURCE.txt` の `version=` と
+  `COMMIT_MSG.txt` の `Offline-Version:` に書き、`import.bat` がコミットに残す。版が読めないツールは集めない。
+  中身のハッシュ（`content=`）の計算には入れない。番号が付くのは、この後に集めた zip から
+- `restore_version.bat`: 持ち込み先で、共有の Git のリポジトリを、前に取り込んだ版に戻す。版の番号か中身のハッシュで選ぶ。
+  履歴は書き換えず、前の版の中身を新しいコミットとして積む。戻した版を最後の取り込みとして記録するので、
+  後で新しい版をもう一度取り込める
 
 ### 変更
 
+- `import.bat`（`common/offline_import.bat`）: 版の番号を表示に添える。番号なしで取り込んだものと同じ中身の、番号の付いた
+  zip なら、止めずに番号を書くコミットを積む
+- `import_all.bat`: 最後の一覧に版の番号を添え、ツールの間を `, ` で区切る
 - `collect.py`: ツールの書き出した直下の `import.bat` が仮のもの（目印の文 `import.bat is only a placeholder` を含む）なら、
   `common/offline_import.bat` に置き換えても注意を出さない。目印の無い違うものなら、今までどおり注意を出す
 

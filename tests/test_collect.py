@@ -112,6 +112,7 @@ class Base(unittest.TestCase):
         git(src, "init", "-q")
         write(os.path.join(src, "scripts", "export_offline.py"), FAKE_EXPORT)
         write(os.path.join(src, "content", "README.md"), "# fake\n\n使い方\n")
+        write(os.path.join(src, "content", "version.py"), '__version__ = "1.2.3"\n')
         git(src, "add", "-A")
         git(src, "commit", "-q", "-m", "first")
         git(src, "remote", "add", "origin", remote)
@@ -162,7 +163,7 @@ class CollectTest(Base):
         head = git(self.src, "rev-parse", "HEAD").strip()
         digest = collect.source_field(collect.read_entries(read(self.zip_path())), "content")
         self.assertTrue(msg.startswith("chore(fake): 配る zip を中身 {} にする\n".format(digest)))
-        self.assertIn("元のコミット: " + head, msg)
+        self.assertIn("\n\n版: 1.2.3\n元のコミット: " + head, msg)
         self.assertEqual(git(self.dist, "status", "--porcelain"), "")
 
     def test_same_content_makes_no_commit(self):
@@ -215,8 +216,9 @@ class CommonTest(Base):
         old = collect.source_field(self.exported(), "content")
         new = collect.source_field(entries, "content")
         self.assertNotEqual(new, old)
-        self.assertEqual(entries["SOURCE.txt"], "tool=fake\r\ncontent={}\r\nkeep=\r\n".format(new).encode())
-        self.assertEqual(entries["COMMIT_MSG.txt"].decode(), "import {0}\n\nOffline-Import: {0}\n".format(new))
+        self.assertEqual(entries["SOURCE.txt"], "tool=fake\r\ncontent={}\r\nkeep=\r\nversion=1.2.3\r\n".format(new).encode())
+        self.assertEqual(entries["COMMIT_MSG.txt"].decode(),
+                         "取り込み: 1.2.3（中身 {0}）\n\nOffline-Import: {0}\nOffline-Version: 1.2.3\n".format(new))
         self.assertIn("配る zip を中身 {} にする".format(new), git(self.dist, "log", "-1", "--format=%s"))
 
     def test_changing_one_common_file_changes_content(self):
@@ -308,6 +310,59 @@ class CommonTest(Base):
         self.collect()
         first = read(self.zip_path())
         self.assertEqual(collect.zip_bytes(collect.read_entries(first)), first)
+
+
+class VersionTest(Base):
+    """ツールの版を読み、zip に書くこと"""
+
+    def test_reads_version_py_first(self):
+        entries = {"a-b/version.py": b"# x\r\n__version__ = '0.53.0'\r\n",
+                   "a-b/a_b/__init__.py": b'__version__ = "9.9.9"\n'}
+        self.assertEqual(collect.read_version(entries, "a-b"), "0.53.0")
+
+    def test_reads_package_init(self):
+        # 別のパッケージ（同梱の部品）の版は読まない
+        entries = {"a-b/a_b/__init__.py": b'"""doc"""\n__version__: str = "0.1.0-rc.1"\n',
+                   "a-b/other/__init__.py": b'__version__ = "9.9.9"\n'}
+        self.assertEqual(collect.read_version(entries, "a-b"), "0.1.0-rc.1")
+
+    def test_no_version_file_is_refused(self):
+        git(self.src, "rm", "-q", "content/version.py")
+        git(self.src, "commit", "-q", "-m", "no version")
+        git(self.src, "push", "-q")
+        e = self.assert_refused("版を書いたファイルがありません")
+        self.assertEqual(e.lines, ["fake/version.py", "fake/fake/__init__.py"])
+
+    def test_no_version_line_is_refused(self):
+        self.commit_and_push("content/version.py", "VERSION = '1.0.0'\n# __version__ = '1.0.0'\n")
+        self.assert_refused("がありません: fake/version.py")
+
+    def test_bad_version_is_refused(self):
+        for bad in ("1.2", "v1.2.3", "1.2.3 beta", "1.2.3&x", "", "1.2.x", "1.2.3+a", "１.2.3"):
+            with self.subTest(version=bad):
+                with self.assertRaises(collect.CollectError) as cm:
+                    collect.read_version({"x/version.py": '__version__ = "{}"\n'.format(bad).encode()}, "x")
+                self.assertIn("形が X.Y.Z ではありません", cm.exception.title)
+
+    def test_set_version(self):
+        for eol in (b"\r\n", b"\n"):
+            with self.subTest(eol=eol):
+                entries = {"SOURCE.txt": eol.join([b"tool=x", b"content=aa4225c", b"version=0.1.0", b"keep=a b"]),
+                           "COMMIT_MSG.txt": "取り込み: 中身 aa4225c\n\nOffline-Import: aa4225c\n"
+                                             "Offline-Version: 0.1.0\n\n".encode()}
+                for _ in range(2):   # 2 回書いても同じ
+                    collect.set_version(entries, "0.53.0")
+                    self.assertEqual(entries["SOURCE.txt"], eol.join(
+                        [b"tool=x", b"content=aa4225c", b"keep=a b", b"version=0.53.0", b""]))
+                    self.assertEqual(entries["COMMIT_MSG.txt"].decode(),
+                                     "取り込み: 0.53.0（中身 aa4225c）\n\n"
+                                     "Offline-Import: aa4225c\nOffline-Version: 0.53.0\n")
+
+    def test_collected_zips_have_readable_version(self):
+        # 置いてある zip のツールは、どれも版が読めること（次に集めるときに止まらない）
+        for name, _ in collect.read_tools(ROOT):
+            with self.subTest(tool=name):
+                self.assertTrue(collect.read_version(collect.current_entries(ROOT, name), name))
 
 
 class ThisRepoCommonTest(unittest.TestCase):
@@ -516,6 +571,7 @@ class SubfolderTest(Base):
         for name in ("one", "two"):
             write(os.path.join(self.mono, "tools", name, "scripts", "export_offline.py"), FAKE_EXPORT)
             write(os.path.join(self.mono, "tools", name, "content", "README.md"), "# {}\n".format(name))
+            write(os.path.join(self.mono, "tools", name, "content", "version.py"), '__version__ = "0.1.0"\n')
         git(self.mono, "add", "-A")
         git(self.mono, "commit", "-q", "-m", "first")
         git(self.mono, "remote", "add", "origin", remote)

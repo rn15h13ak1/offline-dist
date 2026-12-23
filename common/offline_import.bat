@@ -9,7 +9,9 @@ rem
 rem  Creates <folder>\<tool>.git (bare) if missing, replaces its
 rem  contents with the folder next to this file, and commits it as
 rem  one commit. The folder of the latest import is refused; an
-rem  older one is not, and its contents are committed again.
+rem  older one is not, and its contents are committed again. The
+rem  version in SOURCE.txt is written down in the commit, so that an
+rem  older version can be found and restored.
 rem
 rem  Files listed in SOURCE.txt "keep=" may be edited here. When only
 rem  this side changed one, the edited file is kept. When GitHub also
@@ -42,6 +44,7 @@ if not exist "SOURCE.txt" (
     set RC=1
     goto :done
 )
+set SRC_version=
 for /f "usebackq tokens=1,* delims==" %%A in ("SOURCE.txt") do set "SRC_%%A=%%B"
 set "TOOL=%SRC_tool%"
 set "HASH=%SRC_content%"
@@ -49,7 +52,10 @@ if "%TOOL%"=="" goto :badsource
 if "%HASH%"=="" goto :badsource
 if not exist "%TOOL%\" goto :badsource
 
-echo Importing %TOOL% ^(%HASH%^)
+rem The name to show. A folder made before versions has no version.
+set "LABEL=%TOOL%"
+if defined SRC_version set "LABEL=%TOOL% %SRC_version%"
+echo Importing %LABEL% ^(%HASH%^)
 
 rem The folder of the Git repositories: the argument, or ask.
 set "ROOTDIR=%~1"
@@ -120,13 +126,21 @@ rem come after it, so the last commit is not always the import.
 set LASTIMPORT=
 for /f %%C in ('git -C "%WORK%" log -1 --grep^=Offline-Import: --format^=%%H 2^>nul') do set "LASTIMPORT=%%C"
 
-rem Refuse the same folder twice.
-if defined LASTIMPORT (
-    git -C "%WORK%" log -1 --format=%%B %LASTIMPORT% | findstr /c:"Offline-Import: %HASH%" >nul && (
-        echo [STOP] This folder ^(%HASH%^) is already the latest import. Nothing to do.
-        goto :done
-    )
-)
+rem Refuse the same folder twice. One exception: the last import has
+rem no version written down and this folder has one. Then go on, to
+rem write it down, even in a commit with no change in the files.
+set STAMP=
+if not defined LASTIMPORT goto :notsame
+git -C "%WORK%" log -1 --format=%%B %LASTIMPORT% | findstr /c:"Offline-Import: %HASH%" >nul || goto :notsame
+if not defined SRC_version goto :same
+git -C "%WORK%" log -1 --format=%%B %LASTIMPORT% | findstr /b /c:"Offline-Version: " >nul && goto :same
+set STAMP=1
+echo This folder is already the latest import. Writing down its version.
+goto :notsame
+:same
+echo [STOP] This folder ^(%HASH%^) is already the latest import. Nothing to do.
+goto :done
+:notsame
 
 rem Replace everything except .git. Robocopy returns 0-7 on success.
 robocopy "%~dp0%TOOL%" "%WORK%" /MIR /XD .git /NFL /NDL /NJH /NJS /NP >nul
@@ -144,6 +158,7 @@ set CONFLICT=
 set RECORD=
 if defined LASTIMPORT for %%F in (%SRC_keep%) do call :keepfile "%%F"
 if not defined LASTIMPORT for %%F in (%SRC_keep%) do call :record "%%F"
+if defined STAMP set RECORD=1
 if defined CONFLICT (
     echo.
     echo [STOP] Changed both here and on GitHub:%CONFLICT%
@@ -155,9 +170,9 @@ if defined CONFLICT (
 )
 
 git -C "%WORK%" add -A || ( set RC=1& goto :done )
-rem With no change in the files, commit only to write down a new
-rem version from GitHub of a kept file (else the next import would
-rem stop on the same conflict again).
+rem With no change in the files, commit only to write down the
+rem version, or a new version from GitHub of a kept file (else the
+rem next import would stop on the same conflict again).
 set EMPTY=
 git -C "%WORK%" diff --cached --quiet
 if not errorlevel 1 (
@@ -177,7 +192,7 @@ if errorlevel 1 (
     goto :done
 )
 git -C "%WORK%" push --quiet origin HEAD:refs/heads/main || ( set RC=1& goto :done )
-echo [OK] Imported %TOOL% ^(%HASH%^) into %REMOTE%
+echo [OK] Imported %LABEL% ^(%HASH%^) into %REMOTE%
 
 rem Check the default branch the way clone sees it.
 git -C "%WORK%" ls-remote --symref origin HEAD | findstr /b /c:"ref: refs/heads/main" >nul || (

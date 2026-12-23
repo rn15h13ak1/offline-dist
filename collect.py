@@ -16,7 +16,8 @@
      集める場所がサブフォルダなら、それを含むリポジトリ全体を見る
   2. 集める場所の scripts/export_offline.py を、出力先を一時フォルダにして動かす
   3. 共通のファイル（common/）を足す。<ツール名>/ の下に update.bat・undo_changes.bat・undo_changes.py、
-     直下の import.bat は common/offline_import.bat に置き換える。SOURCE.txt の content と COMMIT_MSG.txt を計算し直す
+     直下の import.bat は common/offline_import.bat に置き換える。SOURCE.txt の content と COMMIT_MSG.txt を計算し直す。
+     ツールの __version__ を読み（コードは動かさない）、SOURCE.txt の version= と COMMIT_MSG.txt に書く
   4. zip の中身を、展開した形で検査する（決まった語・git の user.email・$USER・$HOME）
   5. 中身が今の zip と同じなら何もしない。違えば置き換えてコミットする
 最後に、このリポジトリ全体（zip は展開した中身）に同じ検査を掛ける。
@@ -53,6 +54,10 @@ ZIP_TIME = (1980, 1, 1, 0, 0, 0)
 # 作業環境を指す語。大小を問わない。
 # このファイルも検査に掛かるため、語そのものを書かずに分けて書く
 FORBIDDEN = ("ws-" + "conventions", "propos" + "als", "cla" + "ude")
+
+# ツールの版の書き方と、zip に書いてよい版の形（X.Y.Z。後ろに . - 英数字が続いてもよい）
+VERSION_LINE = re.compile(r"""^__version__\s*(?::\s*\w+\s*)?=\s*(["'])(.*?)\1""", re.M)
+VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.-]*")
 
 NAME = re.compile(r"^[A-Za-z0-9_.-]+$")
 
@@ -247,6 +252,42 @@ def add_common(entries, name, common):
     return out, notes
 
 
+def read_version(entries, name):
+    """ツールの版。<ツール名>/version.py、無ければ <ツール名>/<- を _ にした名前>/__init__.py の __version__ を読む"""
+    places = [name + "/version.py", "{}/{}/__init__.py".format(name, name.replace("-", "_"))]
+    rel = next((p for p in places if p in entries), None)
+    if rel is None:
+        raise CollectError("版を書いたファイルがありません。", places)
+    m = VERSION_LINE.search(entries[rel].decode("utf-8", "replace"))
+    if not m:
+        raise CollectError('版（__version__ = "X.Y.Z"）がありません: ' + rel)
+    if not VERSION.fullmatch(m.group(2)):
+        raise CollectError("版の形が X.Y.Z ではありません: {}: {}".format(rel, m.group(2)))
+    return m.group(2)
+
+
+def set_version(entries, version):
+    """
+    SOURCE.txt に version= の行を、COMMIT_MSG.txt の件名と Offline-Version: の行に版を書く（あれば置き換える）。
+    content は変えない。Offline-Version: は Offline-Import: のすぐ後に置く（同じ段落でないと、git が
+    trailer として読まない。import.bat が末尾に Offline-Upstream: の行を足すので、改行 1 つで終える）
+    """
+    source = entries["SOURCE.txt"]
+    eol = b"\r\n" if b"\r\n" in source else b"\n"
+    lines = [l for l in source.splitlines() if l and not l.startswith(b"version=")]
+    lines.append(b"version=" + version.encode("ascii"))
+    digest = source_field(entries, "content")
+    marker = "Offline-Import: " + digest
+    message = entries["COMMIT_MSG.txt"].decode("utf-8").splitlines()
+    if marker not in message[1:]:
+        raise CollectError("COMMIT_MSG.txt に「{}」の行がありません。".format(marker))
+    message = [l for l in message if not l.startswith("Offline-Version:")]
+    message[0] = "取り込み: {}（中身 {}）".format(version, digest)
+    message.insert(message.index(marker) + 1, "Offline-Version: " + version)
+    entries["SOURCE.txt"] = eol.join(lines) + eol
+    entries["COMMIT_MSG.txt"] = ("\n".join(message).rstrip("\n") + "\n").encode("utf-8")
+
+
 def zip_bytes(entries):
     """同じ entries なら同じバイト列。時刻・並び・作った OS・属性・圧縮の水準を、ツールの書き出しの道具とそろえる"""
     buf = io.BytesIO()
@@ -343,8 +384,8 @@ def current_entries(repo, name):
         return read_entries(f.read())
 
 
-def commit_message(name, digest, head):
-    return "chore({}): 配る zip を中身 {} にする\n\n元のコミット: {}\n".format(name, digest, head)
+def commit_message(name, digest, version, head):
+    return "chore({}): 配る zip を中身 {} にする\n\n版: {}\n元のコミット: {}\n".format(name, digest, version, head)
 
 
 def replace_and_commit(repo, name, data, message):
@@ -393,6 +434,8 @@ def collect_one(name, repo=REPO, home=None, words=None, where=None, notes=None):
     entries, added_notes = add_common(entries, name, common)
     if notes is not None:
         notes.extend(added_notes)
+    version = read_version(entries, name)
+    set_version(entries, version)
     words = leak_words(repo) if words is None else words
     hits = []
     for rel in sorted(entries):
@@ -401,7 +444,8 @@ def collect_one(name, repo=REPO, home=None, words=None, where=None, notes=None):
         raise CollectError("zip の中に、公開できない記述があります。元のリポジトリを直してください。", hits)
     if current_entries(repo, name) == entries:
         return "変わりなし"
-    replace_and_commit(repo, name, zip_bytes(entries), commit_message(name, source_field(entries, "content"), head))
+    replace_and_commit(repo, name, zip_bytes(entries),
+                       commit_message(name, source_field(entries, "content"), version, head))
     return "更新"
 
 
