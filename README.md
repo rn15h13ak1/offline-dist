@@ -27,6 +27,7 @@
 | table_mapper | `table_mapper/table_mapper-offline.zip` |
 | webcollector | `webcollector/webcollector-offline.zip` |
 | workbench | `workbench/workbench-offline.zip` |
+| workflow-manager | `workflow-manager/workflow-manager-offline.zip` |
 
 一覧の元は [`tools.txt`](tools.txt) です。
 
@@ -42,6 +43,11 @@ file_ops は、ZIP の解凍・ファイルのコピー・エクスプローラ�
 単独でも（`menu.bat`）、作業台のつなぎの段からも使います。Python の標準ライブラリだけで動きます。
 書いてよい根（`config.ini`）は持ち込む先で作り、zip には見本（`config.example.ini`）だけが入ります。
 作業台から使うときは、作業台と同じフォルダに `file_ops` の名前で clone します。
+
+workflow-manager は、サイトから取る・Excel を読み書きする・Backlog に書き込む、といった仕事をステップに並べ、
+ブラウザの画面から動かすツールです。ほかのツールは要らず、1 つだけで動きます。
+Python 3.11 以上と、PyYAML・openpyxl・tqdm を使います（Anaconda3 に入っています）。サイトを扱うときは Playwright と Edge も使います。
+設定と API キーは、持ち込む先のデータのフォルダに作り、zip には入りません。Windows での確かめは、これからです。
 
 ---
 

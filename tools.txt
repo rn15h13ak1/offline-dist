@@ -10,3 +10,4 @@ webcollector
 workbench
 table_mapper
 file_ops
+workflow-manager
