@@ -19,7 +19,10 @@
      直下の import.bat は common/offline_import.bat に置き換える。SOURCE.txt の content と COMMIT_MSG.txt を計算し直す。
      ツールの __version__ を読み（コードは動かさない）、SOURCE.txt の version= と COMMIT_MSG.txt に書く
   4. zip の中身を、展開した形で検査する（決まった語・git の user.email・$USER・$HOME）
-  5. 中身が今の zip と同じなら何もしない。違えば置き換えてコミットする
+  5. 中身が今の zip と同じなら何もしない
+  6. 版を付け終えていることを確かめる（同じ番号が、いつも同じ中身を指すようにするため）。ツールの中身が今の zip と
+     違えば版が上がっていること、CHANGELOG.md の Unreleased が空なこと、いちばん上の版の見出しが __version__ と同じこと
+  7. zip を置き換えてコミットする
 最後に、このリポジトリ全体（zip は展開した中身）に同じ検査を掛ける。
 
 元のリポジトリには書かない。git は読むだけで、索引の更新も止める（GIT_OPTIONAL_LOCKS=0）。
@@ -58,6 +61,11 @@ FORBIDDEN = ("ws-" + "conventions", "propos" + "als", "cla" + "ude")
 # ツールの版の書き方と、zip に書いてよい版の形（X.Y.Z。後ろに . - 英数字が続いてもよい）
 VERSION_LINE = re.compile(r"""^__version__\s*(?::\s*\w+\s*)?=\s*(["'])(.*?)\1""", re.M)
 VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.-]*")
+
+# 変更履歴の見出し。[ ] は無くてもよく、後ろに日付などが続いてもよい
+CHANGELOG = "CHANGELOG.md"
+UNRELEASED_HEADING = re.compile(r"##\s+\[?unreleased\b", re.I)
+VERSION_HEADING = re.compile(r"##\s+\[?(" + VERSION.pattern + r")\]?(?:\s|$)")
 
 NAME = re.compile(r"^[A-Za-z0-9_.-]+$")
 
@@ -370,7 +378,7 @@ def check_repo(repo=REPO, words=None):
     return hits
 
 
-# ---------------- 5. 置き換えてコミットする ----------------
+# ---------------- 5・6. 今の zip と比べ、版を確かめる ----------------
 
 def zip_rel(name):
     return name + "/" + name + "-offline.zip"
@@ -383,6 +391,56 @@ def current_entries(repo, name):
     with open(path, "rb") as f:
         return read_entries(f.read())
 
+
+def tool_files(entries, name):
+    """ツールの中身。直下のファイルと、common/ から足すファイルを除く（共通のファイルだけの変更で、版を上げさせないため）"""
+    common = {name + "/" + f for f in COMMON_IN_TOOL}
+    return {rel: data for rel, data in entries.items() if rel not in TOP_FILES and rel not in common}
+
+
+def version_numbers(version):
+    """比べるための (X, Y, Z)。Z の後ろに続くものは見ない"""
+    return tuple(int(n) for n in re.findall(r"[0-9]+", version)[:3])
+
+
+def read_changelog(src):
+    """(Unreleased に項目があるか, いちばん上の版の見出しの版)。版の見出しが無ければ None。見出しと空行は項目に数えない"""
+    path = os.path.join(src, CHANGELOG)
+    if not os.path.isfile(path):
+        raise CollectError("{} がありません。".format(CHANGELOG))
+    with open(path, encoding="utf-8-sig", errors="replace") as f:
+        lines = f.read().splitlines()
+    unreleased, has_items, top = False, False, None
+    for line in lines:
+        if re.match(r"##\s", line):
+            unreleased = bool(UNRELEASED_HEADING.match(line))
+            m = VERSION_HEADING.match(line)
+            if m and top is None:
+                top = m.group(1)
+        elif unreleased and line.strip() and not line.startswith("#"):
+            has_items = True
+    return has_items, top
+
+
+def check_released(src, name, version, entries, current):
+    """版を付け終えていなければ止める。current は今の zip の中身（無ければ None）"""
+    reasons = []
+    if current is not None and tool_files(current, name) != tool_files(entries, name):
+        # 前の zip の SOURCE.txt には version= が無いことがあるので、ツールの __version__ から読む
+        old = read_version(current, name)
+        if version_numbers(version) <= version_numbers(old):
+            reasons.append("中身が今の zip と違うのに、版が上がっていません（今の zip は {}、ツールは {}）".format(old, version))
+    has_items, top = read_changelog(src)
+    if has_items:
+        reasons.append("{} の Unreleased に項目が残っています".format(CHANGELOG))
+    if top != version:
+        reasons.append("{} のいちばん上の版の見出し（{}）が、__version__（{}）と違います".format(
+            CHANGELOG, top or "無し", version))
+    if reasons:
+        raise CollectError("版を付け終えていません。ツールのリポジトリで版を付けて、push してから集めてください。", reasons)
+
+
+# ---------------- 7. 置き換えてコミットする ----------------
 
 def commit_message(name, digest, version, head):
     return "chore({}): 配る zip を中身 {} にする\n\n版: {}\n元のコミット: {}\n".format(name, digest, version, head)
@@ -442,8 +500,10 @@ def collect_one(name, repo=REPO, home=None, words=None, where=None, notes=None):
         hits += scan(rel, entries[rel], words)
     if hits:
         raise CollectError("zip の中に、公開できない記述があります。元のリポジトリを直してください。", hits)
-    if current_entries(repo, name) == entries:
+    current = current_entries(repo, name)
+    if current == entries:
         return "変わりなし"
+    check_released(src, name, version, entries, current)
     replace_and_commit(repo, name, zip_bytes(entries),
                        commit_message(name, source_field(entries, "content"), version, head))
     return "更新"

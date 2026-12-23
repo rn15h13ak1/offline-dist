@@ -56,6 +56,7 @@ COMMON = {
     "undo_changes.py": b"print('undo')\n",
     "offline_import.bat": b"@echo off\r\nrem common import\r\n",
 }
+CHANGELOG = "# 変更履歴\n\n## [Unreleased]\n\n## [{}] - 2026-01-01\n\n### 追加\n\n- 足した\n"
 WORDS = ["someone@example.test", "someone-test", FAKE_HOME] + list(collect.FORBIDDEN)
 
 
@@ -113,6 +114,7 @@ class Base(unittest.TestCase):
         write(os.path.join(src, "scripts", "export_offline.py"), FAKE_EXPORT)
         write(os.path.join(src, "content", "README.md"), "# fake\n\n使い方\n")
         write(os.path.join(src, "content", "version.py"), '__version__ = "1.2.3"\n')
+        write(os.path.join(src, "CHANGELOG.md"), CHANGELOG.format("1.2.3"))
         git(src, "add", "-A")
         git(src, "commit", "-q", "-m", "first")
         git(src, "remote", "add", "origin", remote)
@@ -125,6 +127,11 @@ class Base(unittest.TestCase):
         git(self.src, "commit", "-q", "-m", "change")
         if push:
             git(self.src, "push", "-q")
+
+    def release(self, version):
+        """ツールに版を付けて push する"""
+        write(os.path.join(self.src, "content", "version.py"), '__version__ = "{}"\n'.format(version))
+        self.commit_and_push("CHANGELOG.md", CHANGELOG.format(version))
 
     def collect(self, name="fake", notes=None):
         return collect.collect_one(name, repo=self.dist, home=self.home, words=WORDS, notes=notes)
@@ -184,6 +191,7 @@ class CollectTest(Base):
         self.collect()
         before = self.commits()
         self.commit_and_push("content/README.md", "# fake\n\n変えた\n")
+        self.release("1.2.4")
         self.assertEqual(self.collect(), "更新")
         self.assertEqual(self.commits(), before + 1)
 
@@ -363,6 +371,106 @@ class VersionTest(Base):
         for name, _ in collect.read_tools(ROOT):
             with self.subTest(tool=name):
                 self.assertTrue(collect.read_version(collect.current_entries(ROOT, name), name))
+
+
+class ReleasedTest(Base):
+    """版を付け終えていなければ止めること"""
+
+    def assert_not_released(self, *parts):
+        """止まり、理由が parts の順にちょうど並ぶこと（zip とコミットが変わらないことは assert_refused が見る）"""
+        e = self.assert_refused("版を付け終えていません")
+        self.assertEqual(len(e.lines), len(parts), e.lines)
+        for part, line in zip(parts, e.lines):
+            self.assertIn(part, line)
+
+    def test_changed_content_with_same_version_is_refused(self):
+        self.collect()
+        self.commit_and_push("content/README.md", "# fake\n\n変えた\n")
+        self.assert_not_released("今の zip は 1.2.3、ツールは 1.2.3")
+
+    def test_added_or_removed_file_with_same_version_is_refused(self):
+        self.collect()
+        self.commit_and_push("content/new.md", "足した\n")
+        self.assert_not_released("版が上がっていません")
+        git(self.src, "rm", "-q", "content/new.md", "content/README.md")
+        git(self.src, "commit", "-q", "-m", "remove")
+        git(self.src, "push", "-q")
+        self.assert_not_released("版が上がっていません")
+
+    def test_lower_version_is_refused(self):
+        self.collect()
+        self.release("1.2.2")
+        self.assert_not_released("今の zip は 1.2.3、ツールは 1.2.2")
+
+    def test_versions_are_compared_as_numbers(self):
+        self.release("0.9.0")
+        self.collect()
+        self.release("0.10.0")
+        self.assertEqual(self.collect(), "更新")
+        self.release("0.9.1")
+        self.assert_not_released("今の zip は 0.10.0、ツールは 0.9.1")
+
+    def test_current_version_is_read_from_the_tool(self):
+        # SOURCE.txt に version= の無い、前に集めた zip でも比べられること
+        self.collect()
+        entries = self.entries()
+        entries["SOURCE.txt"] = entries["SOURCE.txt"].replace(b"version=1.2.3\r\n", b"")
+        write(self.zip_path(), collect.zip_bytes(entries))
+        git(self.dist, "commit", "-q", "-am", "old zip")
+        self.assertEqual(self.collect(), "更新")   # 中身は同じなので、番号が同じでも集められる
+        write(self.zip_path(), collect.zip_bytes(entries))
+        git(self.dist, "commit", "-q", "-am", "old zip")
+        self.commit_and_push("content/README.md", "# fake\n\n変えた\n")
+        self.assert_not_released("今の zip は 1.2.3")
+
+    def test_common_change_needs_no_new_version(self):
+        self.collect()
+        for name in sorted(COMMON):
+            with self.subTest(name=name):
+                self.change_common(name, COMMON[name] + b"# changed\r\n")
+                self.assertEqual(self.collect(), "更新")
+
+    def test_unreleased_items_are_refused(self):
+        self.collect()
+        self.release("1.2.4")
+        self.commit_and_push("CHANGELOG.md", CHANGELOG.format("1.2.4").replace(
+            "## [Unreleased]\n", "## [Unreleased]\n\n### 修正\n\n- 直した\n"))
+        self.assert_not_released("Unreleased に項目が残っています")
+
+    def test_empty_headings_in_unreleased_are_accepted(self):
+        self.commit_and_push("CHANGELOG.md", CHANGELOG.format("1.2.3").replace(
+            "## [Unreleased]\n", "## [Unreleased]\n\n### 追加\n\n### 修正\n"))
+        self.assertEqual(self.collect(), "更新")
+
+    def test_heading_and_version_must_match(self):
+        self.collect()
+        self.commit_and_push("CHANGELOG.md", CHANGELOG.format("1.2.4"))
+        self.commit_and_push("content/version.py", '__version__ = "1.2.5"\n')
+        self.assert_not_released("見出し（1.2.4）が、__version__（1.2.5）と違います")
+
+    def test_first_collect_checks_changelog(self):
+        self.commit_and_push("CHANGELOG.md", "# 変更履歴\n\n## [Unreleased]\n\n- 足した\n")
+        self.assert_not_released("Unreleased に項目", "見出し（無し）")
+
+    def test_missing_changelog_is_refused(self):
+        git(self.src, "rm", "-q", "CHANGELOG.md")
+        git(self.src, "commit", "-q", "-m", "remove")
+        git(self.src, "push", "-q")
+        self.assert_refused("CHANGELOG.md がありません")
+
+    def test_same_content_is_not_checked(self):
+        # zip を置き換えないなら、配らない直しが Unreleased に積んであっても止めない
+        self.collect()
+        self.commit_and_push("CHANGELOG.md", CHANGELOG.format("1.2.3").replace(
+            "## [Unreleased]\n", "## [Unreleased]\n\n- テストを足した\n"))
+        self.assertEqual(self.collect(), "変わりなし")
+
+    def test_heading_styles(self):
+        for heading in ("## [1.2.3] - 2026-01-01", "## 1.2.3", "## 1.2.3 (2026-01-01)", "## [1.2.3]"):
+            with self.subTest(heading=heading):
+                write(os.path.join(self.src, "CHANGELOG.md"),
+                      "# x\r\n\r\n## Unreleased\r\n\r\n" + heading + "\r\n\r\n- a\r\n\r\n## [1.2.2]\r\n")
+                self.assertEqual(collect.read_changelog(self.src), (False, "1.2.3"))
 
 
 class ThisRepoCommonTest(unittest.TestCase):
@@ -572,6 +680,7 @@ class SubfolderTest(Base):
             write(os.path.join(self.mono, "tools", name, "scripts", "export_offline.py"), FAKE_EXPORT)
             write(os.path.join(self.mono, "tools", name, "content", "README.md"), "# {}\n".format(name))
             write(os.path.join(self.mono, "tools", name, "content", "version.py"), '__version__ = "0.1.0"\n')
+            write(os.path.join(self.mono, "tools", name, "CHANGELOG.md"), CHANGELOG.format("0.1.0"))
         git(self.mono, "add", "-A")
         git(self.mono, "commit", "-q", "-m", "first")
         git(self.mono, "remote", "add", "origin", remote)
