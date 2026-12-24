@@ -5,6 +5,7 @@ collect.py のテスト。一時フォルダに偽のツール（小さな expor
 
 import io
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -52,6 +53,7 @@ FAKE_HOME = "/home/someone-test"  # check-privacy:ignore 架空のホーム
 # 配布用のリポジトリの common/ に置く、偽の共通のファイル
 COMMON = {
     "update.bat": b"@echo off\r\nrem update\r\n",
+    "restore_version.bat": b"@echo off\r\nrem restore\r\n",
     "undo_changes.bat": b"@echo off\r\nrem undo\r\n",
     "undo_changes.py": b"print('undo')\n",
     "offline_import.bat": b"@echo off\r\nrem common import\r\n",
@@ -287,6 +289,7 @@ class CommonTest(Base):
         self.assertEqual(entries["fake/update.bat"], COMMON["update.bat"])
         self.assertEqual(entries["fake/undo_changes.py"], COMMON["undo_changes.py"])
         # すべて同じ写しなら、何も足さないので content は書き出したときのまま
+        self.commit_and_push("content/restore_version.bat", COMMON["restore_version.bat"])
         self.commit_and_push("content/undo_changes.bat", COMMON["undo_changes.bat"])
         self.commit_and_push("content/undo_changes.py", COMMON["undo_changes.py"])
         self.collect()
@@ -493,6 +496,24 @@ class ThisRepoCommonTest(unittest.TestCase):
                 self.assertTrue(data.endswith(b"\r\n"))
                 self.assertEqual(data.count(b"\n"), data.count(b"\r\n"))
                 self.assertEqual(data.count(b"\r"), data.count(b"\r\n"))
+
+    def test_bat_labels_exist(self):
+        for name in sorted(collect.read_common(ROOT)):
+            if not name.endswith(".bat"):
+                continue
+            with self.subTest(name=name):
+                text = "\n".join(l for l in read(self.path(name)).decode("ascii").splitlines()
+                                 if not l.lstrip().startswith("rem "))
+                labels = {m.lower() for m in re.findall(r"^:(\w+)", text, re.M)}
+                targets = re.findall(r"\b(?:goto|call)\s+:(\w+)", text, re.I)
+                self.assertTrue(targets)
+                for t in targets:
+                    self.assertIn(t.lower(), labels, t)
+
+    def test_bat_is_not_converted(self):
+        # clone や zip で CRLF のまま届くように、Git に行末を変えさせない
+        out = git(ROOT, "check-attr", "text", "--", "common/restore_version.bat")
+        self.assertTrue(out.strip().endswith("unset"), out)
 
     def test_py_is_utf8_and_lf(self):
         data = read(self.path("undo_changes.py"))

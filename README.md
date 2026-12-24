@@ -116,14 +116,13 @@ C:\tools\
 
 ## 前の版に戻す
 
-取り込んだ版に問題があったときは、`restore_version.bat` で、共有の Git のリポジトリを前に取り込んだ版に戻せます。
+更新した版に問題があったときは、clone したフォルダの中の `restore_version.bat` で、前に取り込んだ版に戻せます。
+`restore_version.bat` は、各ツールの `update.bat` の隣にあります。
 
-1. `restore_version.bat` を落として、`import_all.bat` と同じフォルダに置きます。
-   Git のリポジトリの置き場は `import_all.txt` から読みます（無ければ聞きます）
-2. `restore_version.bat` をダブルクリックし、ツールの名前を入力します
-3. 取り込みの一覧が新しい順に出るので、戻す版の番号を入力します。`*` の付いた行が今の版です。
+1. ツールを clone したフォルダで、`restore_version.bat` をダブルクリックします
+2. 取り込みの一覧が新しい順に出るので、戻す版の番号を入力します。`*` の付いた行が、このフォルダの今の版です。
    番号が `-` の取り込みは、`Contents` の列の 7 文字（中身のハッシュ）で指定します
-4. 変わるファイルが出るので、確かめて `Y` を入力します
+3. 変わるファイルが出るので、確かめて `Y` を入力します
 
 ```
     Date        Contents  Version
@@ -132,16 +131,18 @@ C:\tools\
     2026-12-01  1234567   -
 ```
 
-ツールと版は、引数でも渡せます（例 `restore_version.bat docmold 0.52.0`）。`Y` の確かめは、引数で渡しても聞きます。
+版は引数でも渡せます（例 `restore_version.bat 0.52.0`）。`Y` の確かめは、引数で渡しても聞きます。
 
-- **戻すのは全員分です。** 共有の `main` が変わり、各自が次に `update.bat` を動かすと届きます
-- ファイルはすべて、その版を取り込んだ時点に戻ります。後の版で増えたファイルは消えます。
-  持ち込み先で直した `config.example.yaml` なども、その時点の中身に戻ります
-- 履歴は書き換えず、前の版の中身を新しいコミットとして積みます。同じ手順で、新しい版へも戻せます
-- **戻した後に、新しい版の zip を置いたままのフォルダで `import_all.bat` を動かすと、また新しい版になります。**
-  戻したままにするなら、その zip をどけるか、`import_all.txt` のツールの行頭に `#` を付けます
+- **戻るのは、そのフォルダだけです。** 共有の Git のリポジトリには何も書かないので、ほかの人には影響しません
+- **`update.bat` か `update_all.bat` を動かすと、最新の版に進みます。** 戻したままにする間は、動かさないでください
+- Git が追跡するファイルは、すべてその版を取り込んだ時点に戻ります。`config.example.yaml` も戻り、後の版で増えたファイルは
+  消えます。Git が扱わないファイル（設定・出力・`.venv\` など）には触れません
+- 手元で変えたファイルや、手元だけのコミットがあるとき、戻す版のファイルと同じ名前のものを自分で置いてあるときは、
+  何も変えずに止まります
 - 同じ番号や同じ中身の取り込みがいくつもあれば、一番新しいものに戻します
-- ほかの人の取り込みと重なって push が拒まれたときは、何も変わっていません。もう一度動かします
+- 使えるのは、`restore_version.bat` の入った zip を取り込み、`update.bat` で更新した後からです。
+  それより前の版に戻すと `restore_version.bat` は無くなりますが、`update.bat` で最新に進めば、また入ります
+- 全員分を戻したいときは、前の版の zip を取り込み直します（`import.bat` が拒むのは、最後に取り込んだものと同じ zip だけです）
 
 ---
 
@@ -173,8 +174,8 @@ other_tool    tool-suite/tools/other_tool   # 兄弟の tool-suite/ の中の to
 1. ツールのリポジトリが、push 済みの `main` であることを確かめる（作業ツリーがきれい・`main`・`origin/main` と同じ）。
    配る版を、ツールのリポジトリの履歴でたどれるようにするためです。集める場所がサブフォルダなら、それを含むリポジトリ全体を見ます
 2. 集める場所の `scripts/export_offline.py` で、一時フォルダへ zip を書き出す。ツールのリポジトリには書きません
-3. このリポジトリの `common/` にある共通のファイルを足す。`<ツール名>/` の下に `update.bat`・`undo_changes.bat`・
-   `undo_changes.py` を入れ、直下の `import.bat` を `common/offline_import.bat` に置き換える。
+3. このリポジトリの `common/` にある共通のファイルを足す。`<ツール名>/` の下に `update.bat`・`restore_version.bat`・
+   `undo_changes.bat`・`undo_changes.py` を入れ、直下の `import.bat` を `common/offline_import.bat` に置き換える。
    `SOURCE.txt` の `content=` と `COMMIT_MSG.txt` の中身のハッシュは、書き出したときの値と足したファイルから計算し直します。
    ツールの中に同じ名前のファイルがあれば、中身が `common/` と同じならそのまま使い、違えば止めます。
    続けて、ツールの `__version__` を `<ツール名>/version.py` から読み、`SOURCE.txt` の `version=` と `COMMIT_MSG.txt` に書きます。
@@ -217,13 +218,13 @@ offline-dist/
 ├── collect.py              zip を集める
 ├── common/                 どのツールの zip にも入れる共通のファイル
 │   ├── update.bat          clone したフォルダを更新する（git pull --ff-only）
+│   ├── restore_version.bat clone したフォルダを前に取り込んだ版に戻す
 │   ├── undo_changes.bat    手元の変更を退避して元に戻す（undo_changes.py を動かす）
 │   ├── undo_changes.py
 │   └── offline_import.bat  zip の直下の import.bat になる
 ├── import_all.bat          持ち込み先で、各ツールの import.bat をまとめて動かす
 ├── import_all.example.txt  import_all.bat の定義の見本
 ├── update_all.bat          clone したツールの update.bat をまとめて動かす
-├── restore_version.bat     持ち込み先で、共有の Git のリポジトリを前に取り込んだ版に戻す
 ├── tests/
 │   ├── test_collect.py          collect.py のテスト
 │   ├── test_import_all.py       直下の bat の形と、見本のテスト

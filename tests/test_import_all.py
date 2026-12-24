@@ -1,5 +1,5 @@
 """
-import_all.bat・update_all.bat・restore_version.bat の形と、定義の見本のテスト。bat は Windows でしか動かないため、ここでは
+import_all.bat・update_all.bat の形と、定義の見本のテスト。bat は Windows でしか動かないため、ここでは
 Windows で壊れる形（行末・文字・飛び先の無いラベル）と、見本がツールの一覧と揃っていることを確かめる。
 """
 
@@ -14,7 +14,7 @@ sys.path.insert(0, ROOT)
 
 import collect  # noqa: E402
 
-BATS = [os.path.join(ROOT, name) for name in ("import_all.bat", "update_all.bat", "restore_version.bat")]
+BATS = [os.path.join(ROOT, name) for name in ("import_all.bat", "update_all.bat")]
 EXAMPLE = os.path.join(ROOT, "import_all.example.txt")
 
 
@@ -60,16 +60,15 @@ class UpdateAllTest(unittest.TestCase):
         self.assertIn('\\undo_changes.bat" --yes', text)
 
 
-class DefinitionTest(unittest.TestCase):
+class TrimTest(unittest.TestCase):
     def test_same_trim(self):
-        # import_all.txt の読み方を、2 つの bat で揃える
+        # 前後の空白の落とし方を、2 つの bat で揃える
         def trim(text):
             start = text.index("\r\n:trim\r\n")
             return text[start:text.index("exit /b 0", start)]
-        texts = [read(os.path.join(ROOT, name)).decode("ascii") for name in ("import_all.bat", "restore_version.bat")]
+        texts = [read(os.path.join(ROOT, name)).decode("ascii")
+                 for name in ("import_all.bat", "common/restore_version.bat")]
         self.assertEqual(trim(texts[0]), trim(texts[1]))
-        reads = [[l for l in t.splitlines() if "call :defline" in l] for t in texts]
-        self.assertEqual(reads[0], reads[1])
 
 
 class ExampleTest(unittest.TestCase):
@@ -95,7 +94,7 @@ class ExampleTest(unittest.TestCase):
 class AttributesTest(unittest.TestCase):
     def test_not_converted(self):
         # 生のファイルを落としても CRLF のままであるように、Git に行末を変えさせない
-        for rel in ("import_all.bat", "update_all.bat", "restore_version.bat", "import_all.example.txt"):
+        for rel in ("import_all.bat", "update_all.bat", "import_all.example.txt"):
             out = subprocess.run(["git", "check-attr", "text", "--", rel], cwd=ROOT, check=True,
                                  stdout=subprocess.PIPE).stdout.decode()
             self.assertTrue(out.strip().endswith("unset"), out)

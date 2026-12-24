@@ -15,8 +15,9 @@
   1. 元のリポジトリが push 済みの main であることを確かめる（作業ツリーがきれい・main・origin/main と同じ）。
      集める場所がサブフォルダなら、それを含むリポジトリ全体を見る
   2. 集める場所の scripts/export_offline.py を、出力先を一時フォルダにして動かす
-  3. 共通のファイル（common/）を足す。<ツール名>/ の下に update.bat・undo_changes.bat・undo_changes.py、
-     直下の import.bat は common/offline_import.bat に置き換える。SOURCE.txt の content と COMMIT_MSG.txt を計算し直す。
+  3. 共通のファイル（common/）を足す。<ツール名>/ の下に update.bat・restore_version.bat・
+     undo_changes.bat・undo_changes.py、直下の import.bat は common/offline_import.bat に置き換える。
+     SOURCE.txt の content と COMMIT_MSG.txt を計算し直す。
      ツールの __version__ を読み（コードは動かさない）、SOURCE.txt の version= と COMMIT_MSG.txt に書く
   4. zip の中身を、展開した形で検査する（決まった語・git の user.email・$USER・$HOME）
   5. 中身が今の zip と同じなら何もしない
@@ -46,7 +47,7 @@ TOP_FILES = ("import.bat", "SOURCE.txt", "COMMIT_MSG.txt")
 
 # 共通のファイルの置き場。<ツール名>/ の下に足すものと、zip の直下の import.bat の元
 COMMON_DIR = "common"
-COMMON_IN_TOOL = ("update.bat", "undo_changes.bat", "undo_changes.py")
+COMMON_IN_TOOL = ("update.bat", "restore_version.bat", "undo_changes.bat", "undo_changes.py")
 COMMON_IMPORT = "offline_import.bat"
 # ツールの書き出しの道具が直下に置く、仮の import.bat の目印の文。これを含めば、置き換えても注意を出さない
 PLACEHOLDER_IMPORT_MARK = b"import.bat is only a placeholder"
