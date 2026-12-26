@@ -60,6 +60,100 @@ class UpdateAllTest(unittest.TestCase):
         self.assertIn('\\undo_changes.bat" --yes', text)
 
 
+class UpdateAllStopTest(unittest.TestCase):
+    """止める → 更新する → 起こし直す。cmd を動かせないので、書いてある順と形を見る"""
+
+    def setUp(self):
+        text = read(BATS[1]).decode("ascii").replace("\r\n", "\n")
+        self.lines = [s for s in text.split("\n") if not re.match(r"\s*rem\b", s, re.I)]
+
+    def body(self, label):
+        """ラベルの次の行から、字下げしていない exit /b の行まで"""
+        start = self.lines.index(":" + label) + 1
+        end = next(i for i in range(start, len(self.lines)) if self.lines[i].startswith("exit /b"))
+        return self.lines[start:end + 1]
+
+    def main(self):
+        return self.lines[:next(i for i, s in enumerate(self.lines) if s.startswith("exit /b"))]
+
+    def in_order(self, lines, *parts):
+        """parts のそれぞれが 1 行だけにあり、この順に並ぶ"""
+        at = []
+        for part in parts:
+            found = [i for i, s in enumerate(lines) if part in s]
+            self.assertEqual(len(found), 1, (part, found))
+            at.append(found[0])
+        self.assertEqual(at, sorted(at), parts)
+
+    def test_main_order(self):
+        self.in_order(self.main(), "do call :one %%T", "set /p ", "do call :undo %%T",
+                      "do call :start %%I", "echo [OK]", "exit code")
+        self.assertEqual(self.main()[-1], "pause")
+
+    def main_after_stop(self):
+        lines = self.main()
+        return lines[lines.index("for %%T in (%TOOLS%) do call :one %%T") + 1:]
+
+    def test_every_path_starts_again(self):
+        # 止めた後の goto は、起こす所（:restart）へ行く。起こす前に終わらない
+        lines = self.main_after_stop()
+        before = lines[:lines.index(":restart")]
+        gotos = re.findall(r"goto :(\w+)", "\n".join(before))
+        self.assertEqual(gotos, ["restart", "restart"])
+        self.assertNotIn("exit", "\n".join(before))
+
+    def test_answer_cannot_break_the_if(self):
+        # 答えの " で if の行が壊れると、起こさずに終わる
+        self.in_order(self.main(), "set /p ", 'set "ANS=%ANS:"=%"', '"%ANS%"=="Y"')
+
+    def test_stop_before_update(self):
+        self.in_order(self.body("one"), "call :pairs %1", 'if not "%UA_PAIRS%"=="1" goto :one_update',
+                      "call :stop %1", '"%UA_STOP%"=="ng"', "UA_SKIP=", "    exit /b 0", "call :update %1")
+
+    def test_no_stop_in_retry(self):
+        # :undo も :update を呼ぶ。そこで止めると、やり直しのたびに止め直しになる
+        for label in ("update", "undo"):
+            text = "\n".join(self.body(label))
+            self.assertNotIn(":stop", text)
+            self.assertNotIn(":one", text)
+
+    def test_stop_call(self):
+        self.in_order(self.body("stop"), "set UA_STOP=ng", "set STOP_TELL=1",
+                      'call "%~dp0%~1\\stop-%UA_APP%.bat" --no-ask',
+                      "if errorlevel 0 if not errorlevel 1 set UA_STOP=ok",
+                      "if errorlevel 3 if not errorlevel 4 set UA_STOP=idle")
+        body = self.body("stop")
+        # 消すのは、終了コードを読んだ後で、戻る前
+        self.assertLess(body.index("if errorlevel 3 if not errorlevel 4 set UA_STOP=idle"), body.index("set STOP_TELL="))
+        self.assertLess(body.index("set STOP_TELL="), body.index('if not "%UA_STOP%"=="ok" exit /b 0'))
+        # 覚えるのは、止めたものだけ
+        self.assertLess(body.index('if not "%UA_STOP%"=="ok" exit /b 0'), body.index("set /a UA_COUNT+=1"))
+
+    def test_start_call(self):
+        self.assertIn('start "%UA_APP%" /D "%~dp0%UA_DIR%" cmd /c "%UA_APP%.bat"', self.body("start"))
+
+    def test_skipped_makes_exit_code_1(self):
+        lines = self.main_after_stop()
+        reset = lines.index("set RC=0")
+        for name in ("DONE_NG", "UNDO_NG", "UA_SKIP", "UA_START_NG"):
+            self.assertGreater(lines.index("if defined %s set RC=1" % name), reset)
+
+    def test_summary_marks(self):
+        # 手順書が、この印を見分けに使う
+        text = "\n".join(self.main())
+        self.assertIn("if defined DONE_NG echo [NG]", text)
+        self.assertIn("if defined UA_SKIP echo [SKIP]", text)
+
+    def test_no_tool_name(self):
+        self.assertNotIn("workflow", "\n".join(self.lines).lower())
+
+    def test_only_own_variables_are_cleared(self):
+        # 渡ってきた値を停止用の bat が使うので、自分の使う変数のほかは消さない
+        cleared = set(re.findall(r"^\s*set \"?(\w+)=\"?$", "\n".join(self.lines), re.M))
+        own = {"TOOLS", "BAD", "ANS", "DONE_OK", "DONE_NG", "UNDO_NG", "STOP_TELL"}
+        self.assertEqual({n for n in cleared if not n.startswith("UA_")}, own)
+
+
 class TrimTest(unittest.TestCase):
     def test_same_trim(self):
         # 前後の空白の落とし方を、2 つの bat で揃える
