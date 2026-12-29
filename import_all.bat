@@ -12,10 +12,11 @@ rem
 rem  import_all.txt is the definition to edit here. When it is
 rem  missing, it is made from import_all.example.txt.
 rem
-rem  With BAT_NO_ASK=1 in the environment, it never waits for a key,
-rem  asks nothing and opens no window. What would need an answer (no
-rem  import_all.txt, no repository yet, a conflict) is a failure:
-rem  the exit code is 1.
+rem  With BAT_NO_ASK=1 in the environment, it asks nothing, does not
+rem  open Notepad, and ends without waiting for a key. What would need
+rem  an answer (no import_all.txt, no repository yet, a conflict) is a
+rem  failure: the exit code is 1. On a failure it waits for a key once,
+rem  at the end, so that the window stays open to read.
 rem
 rem  Messages here are ASCII on purpose: this file must stay
 rem  readable in any console code page.
@@ -30,7 +31,7 @@ set BAT_NO_ASK=
 
 pushd "%~dp0" || (
     echo [ERROR] Cannot enter the folder of this script.
-    if not defined NO_ASK pause
+    pause
     exit /b 1
 )
 
@@ -111,7 +112,9 @@ goto :done
 if defined WORK if exist "%WORK%" rmdir /s /q "%WORK%"
 popd
 if not "%RC%"=="0" echo.& echo [exit code %RC%]
-if not defined NO_ASK pause
+rem With BAT_NO_ASK=1, wait only on a failure, so that it can be read.
+if defined NO_ASK if "%RC%"=="0" exit /b 0
+pause
 exit /b %RC%
 
 rem -----------------------------------------------------------

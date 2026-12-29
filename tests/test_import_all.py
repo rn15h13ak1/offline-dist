@@ -53,7 +53,7 @@ class BatShapeTest(unittest.TestCase):
 
 
 class NoAskTest(unittest.TestCase):
-    """BAT_NO_ASK=1 では、どの道を通っても待たず・聞かない。cmd を動かせないので、書いてある形を見る"""
+    """BAT_NO_ASK=1 では、途中で聞かず、失敗のときだけ最後に待つ。cmd を動かせないので、書いてある形を見る"""
 
     VARS = ("NO_ASK", "UA_NO_ASK")
 
@@ -62,7 +62,7 @@ class NoAskTest(unittest.TestCase):
                       for bat in BATS]
 
     def test_taken_and_cleared_first(self):
-        # 起こし直すツールや、呼ぶ bat に渡さない。pushd に失敗したときにも効くように、その前で受け取る
+        # 起こし直すツールや、呼ぶ bat に渡さない
         for lines, var in zip(self.lines, self.VARS):
             with self.subTest(var=var):
                 code = [s for s in lines if s]
@@ -71,11 +71,16 @@ class NoAskTest(unittest.TestCase):
                 self.assertTrue(code[5].startswith("pushd "))
                 self.assertEqual(sum("BAT_NO_ASK" in s for s in code), 2)
 
-    def test_every_pause_is_skipped(self):
+    def test_waits_only_on_failure(self):
+        # 成功なら最後の pause の前に終わる。失敗なら窓を残す。pushd の失敗でも残す
         for lines, var in zip(self.lines, self.VARS):
             with self.subTest(var=var):
-                pauses = [s.strip() for s in lines if re.search(r"\bpause\b", s, re.I)]
-                self.assertEqual(pauses, ["if not defined %s pause" % var] * 2)
+                pauses = [i for i, s in enumerate(lines) if re.search(r"\bpause\b", s, re.I)]
+                self.assertEqual([lines[i] for i in pauses], ["    pause", "pause"])
+                self.assertEqual(lines[pauses[0] + 1], "    exit /b 1")
+                self.assertEqual(lines[pauses[1] - 2:pauses[1] + 2],
+                                 ['if not "%RC%"=="0" echo.& echo [exit code %RC%]',
+                                  'if defined %s if "%%RC%%"=="0" exit /b 0' % var, "pause", "exit /b %RC%"])
 
     def test_import_all_missing_definition(self):
         # 定義が無ければ、作らず、メモ帳も開かずに失敗にする
@@ -152,7 +157,7 @@ class UpdateAllStopTest(unittest.TestCase):
     def test_main_order(self):
         self.in_order(self.main(), "do call :one %%T", "set /p ", "do call :undo %%T",
                       "do call :start %%I", "echo [OK]", "exit code")
-        self.assertEqual(self.main()[-1], "if not defined UA_NO_ASK pause")
+        self.assertEqual(self.main()[-1], "pause")
 
     def main_after_stop(self):
         lines = self.main()

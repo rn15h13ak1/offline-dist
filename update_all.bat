@@ -28,9 +28,11 @@ rem
 rem  With tool names as arguments, only those are updated:
 rem    update_all.bat docmold file_sync_checker
 rem
-rem  With BAT_NO_ASK=1 in the environment, it never waits for a key and
-rem  does not ask Y: nothing is undone, what was stopped is started
-rem  again, and the exit code is 1 when some of them failed.
+rem  With BAT_NO_ASK=1 in the environment, it does not ask Y: nothing is
+rem  undone, and what was stopped is started again. It ends without
+rem  waiting for a key when all went well. On a failure the exit code
+rem  is 1, and it waits for a key once, at the end, so that the window
+rem  stays open to read.
 rem
 rem  Messages here are ASCII on purpose: this file must stay
 rem  readable in any console code page.
@@ -45,7 +47,7 @@ set BAT_NO_ASK=
 
 pushd "%~dp0" || (
     echo [ERROR] Cannot enter the folder of this script.
-    if not defined UA_NO_ASK pause
+    pause
     exit /b 1
 )
 
@@ -134,7 +136,9 @@ goto :done
 :done
 popd
 if not "%RC%"=="0" echo.& echo [exit code %RC%]
-if not defined UA_NO_ASK pause
+rem With BAT_NO_ASK=1, wait only on a failure, so that it can be read.
+if defined UA_NO_ASK if "%RC%"=="0" exit /b 0
+pause
 exit /b %RC%
 
 rem -----------------------------------------------------------
@@ -260,7 +264,8 @@ echo ===========================================================
 echo  %~1
 echo ===========================================================
 rem With an argument, update.bat does not pause, except when it cannot
-rem enter its folder. From nul, that pause does not wait either.
+rem enter its folder. From nul, that pause does not wait either: the
+rem others are updated first, and the only wait is at the end.
 set UA_STDIN=
 if defined UA_NO_ASK set "UA_STDIN=<nul"
 call "%~dp0%~1\update.bat" unattended %UA_STDIN%
