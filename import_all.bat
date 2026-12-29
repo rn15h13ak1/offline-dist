@@ -12,14 +12,25 @@ rem
 rem  import_all.txt is the definition to edit here. When it is
 rem  missing, it is made from import_all.example.txt.
 rem
+rem  With BAT_NO_ASK=1 in the environment, it never waits for a key,
+rem  asks nothing and opens no window. What would need an answer (no
+rem  import_all.txt, no repository yet, a conflict) is a failure:
+rem  the exit code is 1.
+rem
 rem  Messages here are ASCII on purpose: this file must stay
 rem  readable in any console code page.
 rem ===========================================================
 setlocal
 
+rem Take BAT_NO_ASK into a variable of this file, and clear it, so that
+rem it is not passed on to the .bat files and tools started from here.
+set NO_ASK=
+if "%BAT_NO_ASK%"=="1" set NO_ASK=1
+set BAT_NO_ASK=
+
 pushd "%~dp0" || (
     echo [ERROR] Cannot enter the folder of this script.
-    pause
+    if not defined NO_ASK pause
     exit /b 1
 )
 
@@ -31,6 +42,12 @@ set "EXAMPLE=%~dp0import_all.example.txt"
 if exist "%DEF%" goto :havedef
 if not exist "%EXAMPLE%" (
     echo [ERROR] Neither import_all.txt nor import_all.example.txt is here.
+    set RC=1
+    goto :done
+)
+if defined NO_ASK (
+    echo [ERROR] import_all.txt is not here. Double-click import_all.bat
+    echo         to make it, edit it, and run this again.
     set RC=1
     goto :done
 )
@@ -94,7 +111,7 @@ goto :done
 if defined WORK if exist "%WORK%" rmdir /s /q "%WORK%"
 popd
 if not "%RC%"=="0" echo.& echo [exit code %RC%]
-pause
+if not defined NO_ASK pause
 exit /b %RC%
 
 rem -----------------------------------------------------------
@@ -192,9 +209,22 @@ rem The version, for the list at the end. An older zip has none.
 if exist "%DEST%\SOURCE.txt" for /f "usebackq tokens=1,* delims==" %%A in ("%DEST%\SOURCE.txt") do if /i "%%A"=="version" set "VER=%%B"
 if defined VER set "LABEL=%TOOL% %VER%"
 
+rem With no answer to Y (to create the repository), import.bat stops with
+rem exit code 0, which would look like an import. So do not call it.
+if defined NO_ASK if not exist "%R%\%TOOL%.git\HEAD" (
+    echo [ERROR] %TOOL%.git does not exist yet. Double-click import_all.bat
+    echo         to create it.
+    set "DONE_NG=%DONE_NG%, %LABEL%"
+    rmdir /s /q "%DEST%" 2>nul
+    exit /b 0
+)
+
 rem With the folder given, import.bat neither asks for it nor pauses.
 rem It still asks Y (to create the repository) or KEEP (on a conflict).
-call "%DEST%\import.bat" "%R%"
+rem From nul, the answer to KEEP is empty, and a conflict is a failure.
+set STDIN=
+if defined NO_ASK set "STDIN=<nul"
+call "%DEST%\import.bat" "%R%" %STDIN%
 if errorlevel 1 (
     set "DONE_NG=%DONE_NG%, %LABEL%"
 ) else (

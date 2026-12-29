@@ -52,6 +52,70 @@ class BatShapeTest(unittest.TestCase):
                     self.assertIn(t.lower(), labels, t)
 
 
+class NoAskTest(unittest.TestCase):
+    """BAT_NO_ASK=1 では、どの道を通っても待たず・聞かない。cmd を動かせないので、書いてある形を見る"""
+
+    VARS = ("NO_ASK", "UA_NO_ASK")
+
+    def setUp(self):
+        self.lines = [[s for s in read(bat).decode("ascii").split("\r\n") if not re.match(r"\s*rem\b", s, re.I)]
+                      for bat in BATS]
+
+    def test_taken_and_cleared_first(self):
+        # 起こし直すツールや、呼ぶ bat に渡さない。pushd に失敗したときにも効くように、その前で受け取る
+        for lines, var in zip(self.lines, self.VARS):
+            with self.subTest(var=var):
+                code = [s for s in lines if s]
+                self.assertEqual(code[:5], ["@echo off", "setlocal", "set %s=" % var,
+                                            'if "%%BAT_NO_ASK%%"=="1" set %s=1' % var, "set BAT_NO_ASK="])
+                self.assertTrue(code[5].startswith("pushd "))
+                self.assertEqual(sum("BAT_NO_ASK" in s for s in code), 2)
+
+    def test_every_pause_is_skipped(self):
+        for lines, var in zip(self.lines, self.VARS):
+            with self.subTest(var=var):
+                pauses = [s.strip() for s in lines if re.search(r"\bpause\b", s, re.I)]
+                self.assertEqual(pauses, ["if not defined %s pause" % var] * 2)
+
+    def test_import_all_missing_definition(self):
+        # 定義が無ければ、作らず、メモ帳も開かずに失敗にする
+        lines = self.lines[0]
+        at = lines.index("if defined NO_ASK (")
+        block = lines[at:lines.index(")", at)]
+        self.assertEqual(block[-2:], ["    set RC=1", "    goto :done"])
+        self.assertLess(lines.index('if exist "%DEF%" goto :havedef'), at)
+        self.assertLess(at, next(i for i, s in enumerate(lines) if s.startswith("copy ")))
+        self.assertLess(at, next(i for i, s in enumerate(lines) if "notepad" in s))
+        self.assertFalse(any("set /p" in s for s in lines))
+
+    def test_import_all_missing_repository(self):
+        # 置き場が無いと、import.bat は聞いて、答えが無ければ終了コード 0 で終わる。呼ばずに失敗にする
+        lines = self.lines[0]
+        at = lines.index('if defined NO_ASK if not exist "%R%\\%TOOL%.git\\HEAD" (')
+        block = lines[at:lines.index(")", at)]
+        self.assertIn('    set "DONE_NG=%DONE_NG%, %LABEL%"', block)
+        self.assertEqual(block[-1], "    exit /b 0")
+        self.assertLess(at, lines.index('call "%DEST%\\import.bat" "%R%" %STDIN%'))
+
+    def test_called_bats_read_nul(self):
+        # 値は、呼ぶ直前に空にしてから入れる。終了コードは、呼んだ次の行で見る
+        for lines, var, name, call in (
+                (self.lines[0], "NO_ASK", "STDIN", 'call "%DEST%\\import.bat" "%R%" %STDIN%'),
+                (self.lines[1], "UA_NO_ASK", "UA_STDIN", 'call "%~dp0%~1\\update.bat" unattended %UA_STDIN%')):
+            with self.subTest(var=var):
+                at = lines.index(call)
+                self.assertEqual(lines[at - 2:at], ["set %s=" % name, 'if defined %s set "%s=<nul"' % (var, name)])
+                self.assertEqual(lines[at + 1], "if errorlevel 1 (")
+
+    def test_update_all_does_not_ask(self):
+        lines = self.lines[1]
+        at = lines.index("if defined UA_NO_ASK goto :restart")
+        asks = [i for i, s in enumerate(lines) if "set /p" in s]
+        self.assertEqual(len(asks), 1)
+        self.assertLess(at, asks[0])
+        self.assertLess(asks[0], lines.index(":restart"))
+
+
 class UpdateAllTest(unittest.TestCase):
     def test_runs_unattended(self):
         # update.bat は引数があると pause しない。undo_changes.bat は --yes で聞かずに退避して戻す
@@ -88,7 +152,7 @@ class UpdateAllStopTest(unittest.TestCase):
     def test_main_order(self):
         self.in_order(self.main(), "do call :one %%T", "set /p ", "do call :undo %%T",
                       "do call :start %%I", "echo [OK]", "exit code")
-        self.assertEqual(self.main()[-1], "pause")
+        self.assertEqual(self.main()[-1], "if not defined UA_NO_ASK pause")
 
     def main_after_stop(self):
         lines = self.main()
@@ -99,7 +163,7 @@ class UpdateAllStopTest(unittest.TestCase):
         lines = self.main_after_stop()
         before = lines[:lines.index(":restart")]
         gotos = re.findall(r"goto :(\w+)", "\n".join(before))
-        self.assertEqual(gotos, ["restart", "restart"])
+        self.assertEqual(gotos, ["restart", "restart", "restart"])
         self.assertNotIn("exit", "\n".join(before))
 
     def test_answer_cannot_break_the_if(self):
@@ -150,7 +214,7 @@ class UpdateAllStopTest(unittest.TestCase):
     def test_only_own_variables_are_cleared(self):
         # 渡ってきた値を停止用の bat が使うので、自分の使う変数のほかは消さない
         cleared = set(re.findall(r"^\s*set \"?(\w+)=\"?$", "\n".join(self.lines), re.M))
-        own = {"TOOLS", "BAD", "ANS", "DONE_OK", "DONE_NG", "UNDO_NG", "STOP_TELL"}
+        own = {"TOOLS", "BAD", "ANS", "DONE_OK", "DONE_NG", "UNDO_NG", "STOP_TELL", "BAT_NO_ASK"}
         self.assertEqual({n for n in cleared if not n.startswith("UA_")}, own)
 
 

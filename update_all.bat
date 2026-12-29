@@ -28,14 +28,24 @@ rem
 rem  With tool names as arguments, only those are updated:
 rem    update_all.bat docmold file_sync_checker
 rem
+rem  With BAT_NO_ASK=1 in the environment, it never waits for a key and
+rem  does not ask Y: nothing is undone, what was stopped is started
+rem  again, and the exit code is 1 when some of them failed.
+rem
 rem  Messages here are ASCII on purpose: this file must stay
 rem  readable in any console code page.
 rem ===========================================================
 setlocal
 
+rem Take BAT_NO_ASK into a variable of this file, and clear it, so that
+rem it is not passed on to the .bat files and tools started from here.
+set UA_NO_ASK=
+if "%BAT_NO_ASK%"=="1" set UA_NO_ASK=1
+set BAT_NO_ASK=
+
 pushd "%~dp0" || (
     echo [ERROR] Cannot enter the folder of this script.
-    pause
+    if not defined UA_NO_ASK pause
     exit /b 1
 )
 
@@ -77,6 +87,8 @@ set UA_COUNT=0
 for %%T in (%TOOLS%) do call :one %%T
 
 if not defined DONE_NG goto :restart
+rem Nobody is there to answer: the same as N.
+if defined UA_NO_ASK goto :restart
 set "RETRY=%DONE_NG%"
 echo.
 echo ===========================================================
@@ -122,7 +134,7 @@ goto :done
 :done
 popd
 if not "%RC%"=="0" echo.& echo [exit code %RC%]
-pause
+if not defined UA_NO_ASK pause
 exit /b %RC%
 
 rem -----------------------------------------------------------
@@ -247,8 +259,11 @@ echo.
 echo ===========================================================
 echo  %~1
 echo ===========================================================
-rem With an argument, update.bat does not pause.
-call "%~dp0%~1\update.bat" unattended
+rem With an argument, update.bat does not pause, except when it cannot
+rem enter its folder. From nul, that pause does not wait either.
+set UA_STDIN=
+if defined UA_NO_ASK set "UA_STDIN=<nul"
+call "%~dp0%~1\update.bat" unattended %UA_STDIN%
 if errorlevel 1 (
     set "DONE_NG=%DONE_NG% %~1"
 ) else (
