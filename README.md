@@ -29,7 +29,7 @@
 
 workflow-manager は、サイトから取る・Excel を読み書きする・Backlog に書き込む、といった仕事をステップに並べ、
 ブラウザの画面から動かすツールです。ほかのツールは要らず、1 つだけで動きます。
-Python 3.11 以上と、PyYAML・openpyxl・tqdm を使います（Anaconda3 に入っています）。サイトを扱うときは Playwright と Edge も使います。
+Python 3.11 以上と、PyYAML・openpyxl を使います（Anaconda3 に入っています）。サイトを扱うときは Playwright と Edge も使います。
 設定と API キーは、持ち込む先のデータのフォルダに作り、zip には入りません。Windows での確かめは、これからです。
 
 ---
